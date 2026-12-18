@@ -1,0 +1,907 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get_Vulnerabilities",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Get_Vulnerabilities",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-12-22T09:46:58.0752421Z",
+    "createdTime": "2025-11-03T12:38:01.8948178Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Add_comment_to_incident_(V3)": {
+          "inputs": {
+            "body": {
+              "incidentArmId": "@variables('incidentArmId')",
+              "message": "<p>There were @{length(variables('results_list'))} vulnerabilities found. @{if(greater(length(variables('results_list')), 10), 'A maximum of 10 results have been displayed', '')}<br>\n<br>\n@{body('Create_HTML_table')}</p>"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/Incidents/Comment"
+          },
+          "runAfter": {
+            "Create_HTML_table": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Compose_Debug_Type": {
+          "inputs": "@typeOf(triggerBody()?['Entities'])",
+          "runAfter": {
+            "Compose_Parsed_Entities": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Compose_Entities_Debug": {
+          "inputs": "@triggerBody()?['Entities']",
+          "runAfter": {
+            "Initialize_variable_results_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Compose_ModuleName_Vulnerability": {
+          "inputs": {
+            "ModuleName": "VulnerabilityModule"
+          },
+          "runAfter": {
+            "Create_HTML_table": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Compose_Parsed_Entities": {
+          "inputs": "@json(coalesce(triggerBody()?['Entities'], '{}'))",
+          "runAfter": {
+            "Initialize_variable_results_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Compose_Sent_To_Connector": {
+          "inputs": "@outputs('Compose_Wrapped_Entities')",
+          "runAfter": {
+            "Compose_Wrapped_Entities": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Compose_Wrapped_Entities": {
+          "inputs": "@json(concat('{\"Entities\":', string(outputs('Select_Sentinel_Ip_Entities')), '}'))",
+          "runAfter": {
+            "Select_Sentinel_Ip_Entities": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Create_HTML_table": {
+          "inputs": {
+            "format": "HTML",
+            "from": "@variables('results_list')"
+          },
+          "runAfter": {
+            "For_each_IP_in_incident": [
+              "Succeeded"
+            ]
+          },
+          "type": "Table"
+        },
+        "For_each_IP_in_incident": {
+          "actions": {
+            "Condition_have_IP": {
+              "actions": {
+                "Append_to_IPVulnerabilityCounts": {
+                  "inputs": {
+                    "name": "IPVulnerabilityCounts",
+                    "value": "@outputs('Compose_counts_object_for_ip')"
+                  },
+                  "runAfter": {
+                    "Compose_counts_object_for_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "AppendToArrayVariable"
+                },
+                "Compose_counts_object_for_ip": {
+                  "inputs": {
+                    "Critical": "@length(body('Filter_critical_for_current_ip'))",
+                    "High": "@length(body('Filter_high_for_current_ip'))",
+                    "IP": "@items('For_each_IP_in_incident')?['Address']",
+                    "Info": "@length(body('Filter_info_for_current_ip'))",
+                    "Low": "@length(body('Filter_low_for_current_ip'))",
+                    "Medium": "@length(body('Filter_medium_for_current_ip'))",
+                    "Total": "@length(body('Filter_results_for_current_ip'))"
+                  },
+                  "runAfter": {
+                    "Filter_critical_for_current_ip": [
+                      "Succeeded"
+                    ],
+                    "Filter_high_for_current_ip": [
+                      "Succeeded"
+                    ],
+                    "Filter_info_for_current_ip": [
+                      "Succeeded"
+                    ],
+                    "Filter_low_for_current_ip": [
+                      "Succeeded"
+                    ],
+                    "Filter_medium_for_current_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose"
+                },
+                "Count_severity_and_list_results": {
+                  "inputs": {
+                    "body": "Tenable_VM_Vuln_CL_CL\n| summarize Critical=countif(severity=='critical'), High=countif(severity=='high'), Medium=countif(severity=='medium'), Low=countif(severity=='low'), Info=countif(severity=='info')",
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['azuremonitorlogs-1']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/queryData",
+                    "queries": {
+                      "resourcegroups": "PLATFORM",
+                      "resourcename": "PLATFORM-LAB",
+                      "resourcetype": "Log Analytics Workspace",
+                      "subscriptions": "[REDACTED_GUID]",
+                      "timerange": "2d"
+                    }
+                  },
+                  "runAfter": {
+                    "Run_query_and_list_results": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "ApiConnection"
+                },
+                "Filter_critical_for_current_ip": {
+                  "inputs": {
+                    "from": "@body('Filter_results_for_current_ip')",
+                    "where": "@equals(toLower(item()?['severity']), 'critical')"
+                  },
+                  "runAfter": {
+                    "Filter_results_for_current_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "Filter_high_for_current_ip": {
+                  "inputs": {
+                    "from": "@body('Filter_results_for_current_ip')",
+                    "where": "@equals(toLower(item()?['severity']), 'high')"
+                  },
+                  "runAfter": {
+                    "Filter_results_for_current_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "Filter_info_for_current_ip": {
+                  "inputs": {
+                    "from": "@body('Filter_results_for_current_ip')",
+                    "where": "@equals(toLower(item()?['severity']), 'info')"
+                  },
+                  "runAfter": {
+                    "Filter_results_for_current_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "Filter_low_for_current_ip": {
+                  "inputs": {
+                    "from": "@body('Filter_results_for_current_ip')",
+                    "where": "@equals(toLower(item()?['severity']), 'low')"
+                  },
+                  "runAfter": {
+                    "Filter_results_for_current_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "Filter_medium_for_current_ip": {
+                  "inputs": {
+                    "from": "@body('Filter_results_for_current_ip')",
+                    "where": "@equals(toLower(item()?['severity']), 'medium')"
+                  },
+                  "runAfter": {
+                    "Filter_results_for_current_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "Filter_results_for_current_ip": {
+                  "inputs": {
+                    "from": "@variables('results_list')",
+                    "where": "@equals(item()?['IP Address'], items('For_each_IP_in_incident')?['Address'])"
+                  },
+                  "runAfter": {
+                    "For_each_asset_in_assets": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Query"
+                },
+                "For_each_asset_in_assets": {
+                  "actions": {
+                    "Append_to_array_variable": {
+                      "inputs": {
+                        "name": "results_list",
+                        "value": "@outputs('Compose')"
+                      },
+                      "runAfter": {
+                        "Compose": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "AppendToArrayVariable"
+                    },
+                    "Compose": {
+                      "inputs": {
+                        "hostname": "@body('Parse_JSON')?['asset_fqdn']",
+                        "plugin_name": "@body('Parse_JSON')?['plugin_name']",
+                        "severity": "@body('Parse_JSON')?['severity']"
+                      },
+                      "runAfter": {
+                        "Parse_JSON": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Compose"
+                    },
+                    "Parse_JSON": {
+                      "inputs": {
+                        "content": "@items('For_each_asset_in_assets')",
+                        "schema": {
+                          "properties": {
+                            "IPs": {
+                              "description": "Array of IP Addresses",
+                              "items": {
+                                "properties": {
+                                  "Address": {
+                                    "description": "Array property in IPs array"
+                                  },
+                                  "GeoData": {
+                                    "description": "Array object in IPs array",
+                                    "properties": {
+                                      "asn": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "carrier": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "city": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "cityCf": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "continent": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "country": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "countryCf": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "ipAddr": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "ipRoutingType": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "latitude": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "longitude": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "organization": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "organizationType": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "region": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "state": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "stateCf": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      },
+                                      "stateCode": {
+                                        "description": "Array property in IPs array GeoData object"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "RawEntity": {
+                                    "description": "Object containing Raw unenriched entity data in IPs array",
+                                    "properties": {
+                                      "address": {
+                                        "description": "address from RawEntity object in IPs array"
+                                      },
+                                      "friendlyName": {
+                                        "description": "friendlyName from RawEntity object in IPs array"
+                                      }
+                                    },
+                                    "type": "object"
+                                  }
+                                },
+                                "required": [],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "IPsCount": {
+                              "description": "Count of IPs processed by module",
+                              "type": "integer"
+                            },
+                            "IncidentARMId": {
+                              "description": "The ARM Id of the Azure Sentinel Incident",
+                              "type": "string"
+                            },
+                            "asset_fqdn": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "asset_ipv4": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "asset_operating_system": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "asset_uuid": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "plugin_bid": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "plugin_name": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "plugin_version": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "severity": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "ParseJson"
+                    }
+                  },
+                  "foreach": "@coalesce(body('Run_query_and_list_results')?['value'], createArray())",
+                  "runAfter": {
+                    "Run_query_and_list_results": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Foreach"
+                },
+                "Increment_Critical_All": {
+                  "inputs": {
+                    "name": "Critical",
+                    "value": "@length(body('Filter_critical_for_current_ip'))"
+                  },
+                  "runAfter": {
+                    "Compose_counts_object_for_ip": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "IncrementVariable"
+                },
+                "Increment_High_All": {
+                  "inputs": {
+                    "name": "High",
+                    "value": "@length(body('Filter_high_for_current_ip'))"
+                  },
+                  "runAfter": {
+                    "Increment_Critical_All": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "IncrementVariable"
+                },
+                "Increment_Info_All": {
+                  "inputs": {
+                    "name": "Info",
+                    "value": "@length(body('Filter_info_for_current_ip'))"
+                  },
+                  "runAfter": {
+                    "Increment_Low_All": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "IncrementVariable"
+                },
+                "Increment_Low_All": {
+                  "inputs": {
+                    "name": "Low",
+                    "value": "@length(body('Filter_low_for_current_ip'))"
+                  },
+                  "runAfter": {
+                    "Increment_Medium_All": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "IncrementVariable"
+                },
+                "Increment_Medium_All": {
+                  "inputs": {
+                    "name": "Medium",
+                    "value": "@length(body('Filter_medium_for_current_ip'))"
+                  },
+                  "runAfter": {
+                    "Increment_High_All": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "IncrementVariable"
+                },
+                "Run_query_and_list_results": {
+                  "inputs": {
+                    "body": "Tenable_VM_Vuln_CL_CL\n| where asset_ipv4 contains \"@{items('For_each_IP_in_incident')?['Address']}\" and TimeGenerated > ago(2d)",
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['azuremonitorlogs-1']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/queryData",
+                    "queries": {
+                      "resourcegroups": "PLATFORM",
+                      "resourcename": "PLATFORM-LAB",
+                      "resourcetype": "Log Analytics Workspace",
+                      "subscriptions": "[REDACTED_GUID]",
+                      "timerange": "2d"
+                    }
+                  },
+                  "type": "ApiConnection"
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "expression": "@greater(length(items('For_each_IP_in_incident')?['Address']), 0)",
+              "type": "If"
+            }
+          },
+          "foreach": "@body('Select_Sentinel_Ip_Entities')",
+          "runAfter": {
+            "Compose_Wrapped_Entities": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "Initialize_ip_vuln_counts": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "IPVulnerabilityCounts",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_results_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_severity_count": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "Critical",
+                "type": "integer",
+                "value": 0
+              },
+              {
+                "name": "High",
+                "type": "integer",
+                "value": 0
+              },
+              {
+                "name": "Medium",
+                "type": "integer",
+                "value": 0
+              },
+              {
+                "name": "Low",
+                "type": "integer",
+                "value": 0
+              },
+              {
+                "name": "Info",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {},
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_assets": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "assets",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {},
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_incidentArmId": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "incidentArmId",
+                "type": "string",
+                "value": ""
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_results_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_results_list": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "results_list",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_assets": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_Entities_String": {
+          "inputs": {
+            "content": "@coalesce(triggerBody()?['Entities'], '{}')",
+            "schema": {
+              "properties": {
+                "IPs": {
+                  "type": "array"
+                },
+                "IncidentARMId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {
+            "Initialize_variable_incidentArmId": [
+              "Succeeded"
+            ]
+          },
+          "type": "ParseJson"
+        },
+        "Response": {
+          "inputs": {
+            "body": {
+              "Critical_vulnerabilities": "@variables('Critical')",
+              "DetailedVulnerabilityResults": "@body('Create_HTML_table')",
+              "High_vulnerabilities": "@variables('High')",
+              "Info_vulnerabilities": "@variables('Info')",
+              "Low_vulnerabilities": "@variables('Low')",
+              "Medium_vulnerabilities": "@variables('Medium')",
+              "ModuleName": "@outputs('Compose_ModuleName_Vulnerability')?['ModuleName']",
+              "VulnerabilitiesCount": "@length(variables('results_list'))",
+              "Vulnerabilities_Found": "@variables('results_list')"
+            },
+            "statusCode": 200
+          },
+          "kind": "Http",
+          "runAfter": {
+            "Compose_ModuleName_Vulnerability": [
+              "Succeeded"
+            ]
+          },
+          "type": "Response"
+        },
+        "Select_Sentinel_Ip_Entities": {
+          "inputs": {
+            "from": "@coalesce(outputs('Compose_Parsed_Entities')?['IPs'], createArray())",
+            "select": {
+              "Address": "@item()?['Address']",
+              "Type": "Ip"
+            }
+          },
+          "runAfter": {
+            "Compose_Parsed_Entities": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select"
+        },
+        "Set_variable_incidentArmId": {
+          "inputs": {
+            "name": "incidentArmId",
+            "value": "@coalesce(body('Parse_Entities_String')?['IncidentARMId'], triggerBody()?['IncidentARMId'])"
+          },
+          "runAfter": {
+            "Parse_Entities_String": [
+              "Succeeded"
+            ]
+          },
+          "type": "SetVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "VulnerabilityModule",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.3.0",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "triage": {
+          "inputs": {
+            "method": "POST",
+            "schema": {
+              "properties": {
+                "AddIncidentComments": {
+                  "title": "Add comments to the incident",
+                  "type": "boolean"
+                },
+                "AddIncidentTask": {
+                  "description": "Add a task to the Sentinel Incident",
+                  "type": "boolean"
+                },
+                "CheckHostEntityMatches": {
+                  "title": "Match Vulnerabilities on Host Entities",
+                  "type": "boolean"
+                },
+                "CheckIPEntityMatches": {
+                  "title": "Match Vulnerabilities on IP Entities",
+                  "type": "boolean"
+                },
+                "Entities": {
+                  "description": "Click here and select the Body object from the Base-Module output in the Dynamic content menu",
+                  "title": "Base Module Body",
+                  "type": "array"
+                },
+                "IncidentTaskInstructions": {
+                  "description": "Instructions to include the the Incident task if created",
+                  "type": "string"
+                },
+                "LookbackInDays": {
+                  "description": "Enter a value between 1 and 90",
+                  "maximum": 90,
+                  "minimum": 1,
+                  "title": "Lookback period in days",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "azuremonitorlogs-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuremonitorlogs-1",
+            "connectionName": "azuremonitorlogs-1",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuremonitorlogs"
+          },
+          "azuresentinel-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-4",
+            "connectionName": "azuresentinel-4",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584352100674247178"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

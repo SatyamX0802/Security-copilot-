@@ -1,0 +1,1546 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Infoblox-TIDE-Lookup-Comment-Enrichment",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Infoblox-TIDE-Lookup-Comment-Enrichment",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-05-25T10:06:32.2807223Z",
+    "createdTime": "2026-05-25T10:06:32.2863515Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Condition_To_Check_If_Entity_Mapping_Is_Not_Available": {
+          "actions": {
+            "Add_Comment_To_Incident_If_Entity_Mapping_Not_Found": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@triggerBody()?['object']?['id']",
+                  "message": "<p>No Entity Mapping found associated with incident.</p>"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/Incidents/Comment"
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@variables('entity_mapping')",
+                  "@false"
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "For_Each_Hash": [
+              "Succeeded",
+              "TimedOut",
+              "Failed"
+            ]
+          },
+          "type": "If"
+        },
+        "Condition_To_Indicate_Failure_For_All_Entities": {
+          "actions": {
+            "Terminate_If_Failure_For_All_Entities": {
+              "inputs": {
+                "runError": {
+                  "message": "@{variables('error_message')}"
+                },
+                "runStatus": "Failed"
+              },
+              "type": "Terminate"
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@variables('failure_count')",
+                  "@length(triggerBody()?['object']?['properties']?['relatedEntities'])"
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Condition_To_Check_If_Entity_Mapping_Is_Not_Available": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "For_Each_Hash": {
+          "actions": {
+            "Condition_To_Check_Hash_TIDE_Data_Fetched_Successfully": {
+              "actions": {
+                "Condition_To_Check_If_TIDE_Data_Not_Available_For_Hash": {
+                  "actions": {
+                    "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_Hash": {
+                      "inputs": {
+                        "body": {
+                          "incidentArmId": "@triggerBody()?['object']?['id']",
+                          "message": "<p>No TIDE Lookup Results Found For Hash -&nbsp;@{items('For_Each_Hash')?['Value']}</p>"
+                        },
+                        "host": {
+                          "connection": {
+                            "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                          }
+                        },
+                        "method": "post",
+                        "path": "/Incidents/Comment"
+                      },
+                      "type": "ApiConnection"
+                    },
+                    "Increment_Comment_Count_For_Empty_Response_For_Hash": {
+                      "inputs": {
+                        "name": "comment_count",
+                        "value": 1
+                      },
+                      "runAfter": {
+                        "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_Hash": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "IncrementVariable"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "For_Each_Threat_IOC_Of_Type_Hash": {
+                        "actions": {
+                          "Condition_To_Check_Comment_Limit_Exceed_For_Hash": {
+                            "actions": {
+                              "Condition_To_Verify_That_Incident_Has_99_Comments_For_Hash": {
+                                "actions": {
+                                  "Add_Comment_That_Limit_Has_Been_Exceeded_For_Hash": {
+                                    "inputs": {
+                                      "body": {
+                                        "incidentArmId": "@triggerBody()?['object']?['id']",
+                                        "message": "<p>Comment limit to an incident has been breached.</p>"
+                                      },
+                                      "host": {
+                                        "connection": {
+                                          "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                        }
+                                      },
+                                      "method": "post",
+                                      "path": "/Incidents/Comment"
+                                    },
+                                    "type": "ApiConnection"
+                                  }
+                                },
+                                "expression": {
+                                  "and": [
+                                    {
+                                      "equals": [
+                                        "@variables('comment_count')",
+                                        99
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "type": "If"
+                              }
+                            },
+                            "else": {
+                              "actions": {
+                                "Add_Hash_TIDE_Data_As_Comment": {
+                                  "inputs": {
+                                    "body": {
+                                      "incidentArmId": "@triggerBody()?['object']?['id']",
+                                      "message": "<p>IOC - @{items('For_Each_Hash')?['Value']} - @{items('For_Each_Threat_IOC_Of_Type_Hash')?['type']} - @{items('For_Each_Threat_IOC_Of_Type_Hash')?['class']}<br>\n@{variables('html')}</p>"
+                                    },
+                                    "host": {
+                                      "connection": {
+                                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                      }
+                                    },
+                                    "method": "post",
+                                    "path": "/Incidents/Comment"
+                                  },
+                                  "runAfter": {
+                                    "Set_HTML_With_Hash_TIDE_Data_": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "ApiConnection"
+                                },
+                                "Increment_Comment_Count_For_Hash": {
+                                  "inputs": {
+                                    "name": "comment_count",
+                                    "value": 1
+                                  },
+                                  "runAfter": {
+                                    "Add_Hash_TIDE_Data_As_Comment": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "IncrementVariable"
+                                },
+                                "Set_HTML_With_Hash_TIDE_Data_": {
+                                  "inputs": {
+                                    "name": "html",
+                                    "value": "<p style=\"height:0px\"><table><tbody> \n<tr><td>Type</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['type']}</td></tr>\n<tr><td>Hash</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['hash']}       @{items('For_Each_Threat_IOC_Of_Type_Hash')?['hash_type']}</td></tr>\n<td>Class</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['class']}</td></tr>\n<tr><td>Profile</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['profile']}</td></tr>\n<tr><td>Property</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['property']}</td></tr>\n<tr><td>Threat Level</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['threat_level']}</td></tr>\n<tr><td>Confidence</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['confidence']}</td>\n</tr>\n<tr><td>Detected</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['detected']}</td></tr>\n<tr><td>Received</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['received']}</td></tr>\n<tr><td>Imported</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['imported']}</td></tr>\n<tr><td>Expiration</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['expiration']}</td></tr>\n<tr><td >Description</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Hash')?['extended']?['notes']}</td></tr>\n<tr><td >Open in CSP</td><td style=\"text-align:left\">@{variables('base_url')}/#/security_research/search/auto/@{items('For_Each_Threat_IOC_Of_Type_Hash')?['hash']}/summary</td></tr>\n</tbody></table></p>"
+                                  },
+                                  "type": "SetVariable"
+                                }
+                              }
+                            },
+                            "expression": {
+                              "and": [
+                                {
+                                  "greaterOrEquals": [
+                                    "@variables('comment_count')",
+                                    99
+                                  ]
+                                }
+                              ]
+                            },
+                            "type": "If"
+                          }
+                        },
+                        "foreach": "@body('Parse_TIDE_Data_For_Hash')?['threat']",
+                        "type": "Foreach"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "equals": [
+                          "@body('Parse_TIDE_Data_For_Hash')?['record_count']",
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "runAfter": {
+                    "Parse_TIDE_Data_For_Hash": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If"
+                },
+                "Parse_TIDE_Data_For_Hash": {
+                  "inputs": {
+                    "content": "@body('HTTP_Request_To_Get_TIDE_Data_Of_Type_Hash')",
+                    "schema": {
+                      "properties": {
+                        "record_count": {
+                          "type": "integer"
+                        },
+                        "threat": {
+                          "items": {
+                            "properties": {
+                              "extended": {
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "ParseJson"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Add_Error_Message_For_Hash": {
+                    "inputs": {
+                      "name": "error_message",
+                      "value": "Error Occurred While Fetching Data For Hash - @{items('For_Each_Hash')?['Value']} With Status Code - @{outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_Hash')['statusCode']}"
+                    },
+                    "type": "AppendToArrayVariable"
+                  },
+                  "Increment_Failure_Count_For_Hash": {
+                    "inputs": {
+                      "name": "failure_count",
+                      "value": 1
+                    },
+                    "runAfter": {
+                      "Add_Error_Message_For_Hash": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "IncrementVariable"
+                  }
+                }
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_Hash')['statusCode']",
+                      200
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "HTTP_Request_To_Get_TIDE_Data_Of_Type_Hash": [
+                  "Succeeded",
+                  "TimedOut",
+                  "Failed"
+                ]
+              },
+              "type": "If"
+            },
+            "HTTP_Request_To_Get_TIDE_Data_Of_Type_Hash": {
+              "inputs": {
+                "headers": {
+                  "Authorization": "[REDACTED]"
+                },
+                "method": "GET",
+                "queries": {
+                  "fields": "@variables('fields_hash')",
+                  "hash": "@items('For_Each_Hash')?['Value']",
+                  "type": "hash"
+                },
+                "uri": "@{variables('base_url')}/tide/api/data/threats"
+              },
+              "runAfter": {
+                "Set_Entity_Mapping_True_For_Hash": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Set_Entity_Mapping_True_For_Hash": {
+              "inputs": {
+                "name": "entity_mapping",
+                "value": "@true"
+              },
+              "type": "SetVariable"
+            }
+          },
+          "foreach": "@body('Get_FileHashes_From_Entities')?['Filehashes']",
+          "runAfter": {
+            "Get_FileHashes_From_Entities": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "type": "Foreach"
+        },
+        "For_Each_Host": {
+          "actions": {
+            "Condition_To_Check_Host_TIDE_Data_Fetched_Successfully": {
+              "actions": {
+                "Condition_To_Check_If_TIDE_Data_Not_Available_For_Host": {
+                  "actions": {
+                    "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_Host": {
+                      "inputs": {
+                        "body": {
+                          "incidentArmId": "@triggerBody()?['object']?['id']",
+                          "message": "<p>No TIDE Lookup Results Found For Host -&nbsp;@{items('For_Each_Host')?['NetBiosName']}</p>"
+                        },
+                        "host": {
+                          "connection": {
+                            "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                          }
+                        },
+                        "method": "post",
+                        "path": "/Incidents/Comment"
+                      },
+                      "type": "ApiConnection"
+                    },
+                    "Increment_Comment_Count_For_Empty_Response_For_Host": {
+                      "inputs": {
+                        "name": "comment_count",
+                        "value": 1
+                      },
+                      "runAfter": {
+                        "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_Host": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "IncrementVariable"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "For_Each_Threat_IOC_Of_Type_Host": {
+                        "actions": {
+                          "Condition_To_Check_Comment_Limit_Exceed_For_Host": {
+                            "actions": {
+                              "Condition_To_Verify_Incident_Has_99_Comments_For_Host": {
+                                "actions": {
+                                  "Add_Comment_That_Limit_Has_Been_Exceeded_For_Host": {
+                                    "inputs": {
+                                      "body": {
+                                        "incidentArmId": "@triggerBody()?['object']?['id']",
+                                        "message": "<p>Comment limit to an incident has been breached.</p>"
+                                      },
+                                      "host": {
+                                        "connection": {
+                                          "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                        }
+                                      },
+                                      "method": "post",
+                                      "path": "/Incidents/Comment"
+                                    },
+                                    "type": "ApiConnection"
+                                  }
+                                },
+                                "expression": {
+                                  "and": [
+                                    {
+                                      "equals": [
+                                        "@variables('comment_count')",
+                                        99
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "type": "If"
+                              }
+                            },
+                            "else": {
+                              "actions": {
+                                "Add_Host_TIDE_Data_As_Comment": {
+                                  "inputs": {
+                                    "body": {
+                                      "incidentArmId": "@triggerBody()?['object']?['id']",
+                                      "message": "<p>IOC - @{items('For_Each_Host')?['NetBiosName']} - @{items('For_Each_Threat_IOC_Of_Type_Host')?['type']} - @{items('For_Each_Threat_IOC_Of_Type_Host')?['class']}<br>\n@{variables('html')}</p>"
+                                    },
+                                    "host": {
+                                      "connection": {
+                                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                      }
+                                    },
+                                    "method": "post",
+                                    "path": "/Incidents/Comment"
+                                  },
+                                  "runAfter": {
+                                    "Set_HTML_With_Host_TIDE_Data": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "ApiConnection"
+                                },
+                                "Increment_Comment_Count_For_Host": {
+                                  "inputs": {
+                                    "name": "comment_count",
+                                    "value": 1
+                                  },
+                                  "runAfter": {
+                                    "Add_Host_TIDE_Data_As_Comment": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "IncrementVariable"
+                                },
+                                "Set_HTML_With_Host_TIDE_Data": {
+                                  "inputs": {
+                                    "name": "html",
+                                    "value": "<p style=\"height:0px\"><table><tbody> \n<tr><td>Type</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['type']}</td></tr>\n<tr><td>Host</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['host']}</td></tr>\n<tr><td>Domain</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['domain']}</td></tr>\n<tr><td>URL</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['url']}</td></tr>\n<tr><td>IP</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['ip']}</td></tr>\n<tr><td>Profile</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['profile']}</td></tr>\n<tr><td>Property</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['property']}</td></tr>\n<tr><td>Threat Level</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['threat_level']}</td></tr>\n<tr><td>Confidence</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['confidence']}</td>\n</tr>\n<tr><td>Detected</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['detected']}</td></tr>\n<tr><td>Received</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['received']}</td></tr>\n<tr><td>Imported</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['imported']}</td></tr>\n<tr><td>Expiration</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['expiration']}</td></tr>\n<tr><td >Description</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_Host')?['extended']?['notes']}</td></tr>\n<tr><td >Open in CSP</td><td style=\"text-align:left\">@{variables('base_url')}/#/security_research/search/auto/@{items('For_Each_Threat_IOC_Of_Type_Host')?['host']}/summary</td></tr>\n</tbody></table></p>"
+                                  },
+                                  "type": "SetVariable"
+                                }
+                              }
+                            },
+                            "expression": {
+                              "and": [
+                                {
+                                  "greaterOrEquals": [
+                                    "@variables('comment_count')",
+                                    99
+                                  ]
+                                }
+                              ]
+                            },
+                            "type": "If"
+                          }
+                        },
+                        "foreach": "@body('Parse_TIDE_Data_For_Host')?['threat']",
+                        "type": "Foreach"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "equals": [
+                          "@body('Parse_TIDE_Data_For_Host')?['record_count']",
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "runAfter": {
+                    "Parse_TIDE_Data_For_Host": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If"
+                },
+                "Parse_TIDE_Data_For_Host": {
+                  "inputs": {
+                    "content": "@body('HTTP_Request_To_Get_TIDE_Data_Of_Type_Host')",
+                    "schema": {
+                      "properties": {
+                        "record_count": {
+                          "type": "integer"
+                        },
+                        "threat": {
+                          "items": {
+                            "properties": {
+                              "extended": {
+                                "properties": {
+                                  "notes": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "type": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "ParseJson"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Add_Error_Message_For_Host": {
+                    "inputs": {
+                      "name": "error_message",
+                      "value": "Error Occurred While Fetching Data For Host - @{items('For_Each_Host')?['NetBiosName']} With Status Code - @{outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_Host')['statusCode']}"
+                    },
+                    "type": "AppendToArrayVariable"
+                  },
+                  "Increment_Failure_Count_For_Host": {
+                    "inputs": {
+                      "name": "failure_count",
+                      "value": 1
+                    },
+                    "runAfter": {
+                      "Add_Error_Message_For_Host": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "IncrementVariable"
+                  }
+                }
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_Host')['statusCode']",
+                      200
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "HTTP_Request_To_Get_TIDE_Data_Of_Type_Host": [
+                  "Succeeded",
+                  "TimedOut",
+                  "Failed"
+                ]
+              },
+              "type": "If"
+            },
+            "HTTP_Request_To_Get_TIDE_Data_Of_Type_Host": {
+              "inputs": {
+                "headers": {
+                  "Authorization": "[REDACTED]"
+                },
+                "method": "GET",
+                "queries": {
+                  "fields": "@variables('fields_host')",
+                  "host": "@items('For_Each_Host')?['NetBiosName']",
+                  "type": "host"
+                },
+                "uri": "@{variables('base_url')}/tide/api/data/threats"
+              },
+              "runAfter": {
+                "Set_Entity_Mapping_True_For_Host": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Set_Entity_Mapping_True_For_Host": {
+              "inputs": {
+                "name": "entity_mapping",
+                "value": "@true"
+              },
+              "type": "SetVariable"
+            }
+          },
+          "foreach": "@body('Get_Hosts_From_Entities')?['Hosts']",
+          "runAfter": {
+            "Get_Hosts_From_Entities": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "type": "Foreach"
+        },
+        "For_Each_IP": {
+          "actions": {
+            "Condition_To_Check_IP_TIDE_Data_Fetched_Successfully": {
+              "actions": {
+                "Condition_To_Check_If_TIDE_Data_Not_Available_For_IP": {
+                  "actions": {
+                    "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_IP": {
+                      "inputs": {
+                        "body": {
+                          "incidentArmId": "@triggerBody()?['object']?['id']",
+                          "message": "<p>No TIDE Lookup Results Found For IP -&nbsp;@{items('For_Each_IP')?['Address']}</p>"
+                        },
+                        "host": {
+                          "connection": {
+                            "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                          }
+                        },
+                        "method": "post",
+                        "path": "/Incidents/Comment"
+                      },
+                      "type": "ApiConnection"
+                    },
+                    "Increment_Comment_Count_For_Empty_Response_For_IP": {
+                      "inputs": {
+                        "name": "comment_count",
+                        "value": 1
+                      },
+                      "runAfter": {
+                        "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_IP": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "IncrementVariable"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "For_Each_Threat_IOC_Of_Type_IP": {
+                        "actions": {
+                          "Condition_To_Check_Comment_Limit_Exceed_For_IP": {
+                            "actions": {
+                              "Condition_To_verify_Incident_Has_99_Comments_For_IP": {
+                                "actions": {
+                                  "Add_Comment_That_Limit_Has_Been_Exceeded_For_IP": {
+                                    "inputs": {
+                                      "body": {
+                                        "incidentArmId": "@triggerBody()?['object']?['id']",
+                                        "message": "<p>Comment limit to an incident has been breached.</p>"
+                                      },
+                                      "host": {
+                                        "connection": {
+                                          "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                        }
+                                      },
+                                      "method": "post",
+                                      "path": "/Incidents/Comment"
+                                    },
+                                    "type": "ApiConnection"
+                                  }
+                                },
+                                "expression": {
+                                  "and": [
+                                    {
+                                      "equals": [
+                                        "@variables('comment_count')",
+                                        99
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "type": "If"
+                              }
+                            },
+                            "else": {
+                              "actions": {
+                                "Add_IP_TIDE_Data_As_Comment": {
+                                  "inputs": {
+                                    "body": {
+                                      "incidentArmId": "@triggerBody()?['object']?['id']",
+                                      "message": "<p>IOC - @{items('For_Each_IP')?['Address']} - @{items('For_Each_Threat_IOC_Of_Type_IP')?['type']} - @{items('For_Each_Threat_IOC_Of_Type_IP')?['class']}<br>\n@{variables('html')}</p>"
+                                    },
+                                    "host": {
+                                      "connection": {
+                                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                      }
+                                    },
+                                    "method": "post",
+                                    "path": "/Incidents/Comment"
+                                  },
+                                  "runAfter": {
+                                    "Set_HTML_With_IP_TIDE_Data": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "ApiConnection"
+                                },
+                                "Increment_Comment_Count_For_IP": {
+                                  "inputs": {
+                                    "name": "comment_count",
+                                    "value": 1
+                                  },
+                                  "runAfter": {
+                                    "Add_IP_TIDE_Data_As_Comment": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "IncrementVariable"
+                                },
+                                "Set_HTML_With_IP_TIDE_Data": {
+                                  "inputs": {
+                                    "name": "html",
+                                    "value": "<p style=\"height:0px\"><table><tbody> \n<tr><td>Type</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['type']}</td></tr>\n<tr><td>IP</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['ip']}</td></tr>\n<tr><td>Profile</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['profile']}</td></tr>\n<tr><td>Class</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['class']}</td></tr>\n<tr><td>Property</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['profile']}</td></tr>\n<tr><td>Threat Level</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['threat_level']}</td></tr>\n<tr><td>Confidence</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['confidence']}</td>\n</tr>\n<tr><td>Detected</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['detected']}</td></tr>\n<tr><td>Received</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['received']}</td></tr>\n<tr><td>Imported</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['imported']}</td></tr>\n<tr><td>Expiration</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['expiration']}</td></tr>\n<tr><td >Description</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_IP')?['extended']?['notes']}</td></tr>\n<tr><td >Open in CSP</td><td style=\"text-align:left\">@{variables('base_url')}/#/security_research/search/auto/@{items('For_Each_Threat_IOC_Of_Type_IP')?['ip']}/summary</td></tr>\n</tbody></table></p>"
+                                  },
+                                  "type": "SetVariable"
+                                }
+                              }
+                            },
+                            "expression": {
+                              "and": [
+                                {
+                                  "greaterOrEquals": [
+                                    "@variables('comment_count')",
+                                    99
+                                  ]
+                                }
+                              ]
+                            },
+                            "type": "If"
+                          }
+                        },
+                        "foreach": "@body('Parse_TIDE_Data_For_IP')?['threat']",
+                        "type": "Foreach"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "equals": [
+                          "@body('Parse_TIDE_Data_For_IP')?['record_count']",
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "runAfter": {
+                    "Parse_TIDE_Data_For_IP": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If"
+                },
+                "Parse_TIDE_Data_For_IP": {
+                  "inputs": {
+                    "content": "@body('HTTP_Request_To_Get_TIDE_Data_Of_Type_IP')",
+                    "schema": {
+                      "properties": {
+                        "record_count": {
+                          "type": "integer"
+                        },
+                        "threat": {
+                          "items": {
+                            "properties": {
+                              "extended": {
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "ParseJson"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Add_Error_Message_For_IP": {
+                    "inputs": {
+                      "name": "error_message",
+                      "value": "Error Occurred While Fetching Data For IP - @{items('For_Each_IP')?['Address']}  With Status Code - @{outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_IP')['statusCode']}"
+                    },
+                    "type": "AppendToArrayVariable"
+                  },
+                  "Increment_Failure_Count_For_IP": {
+                    "inputs": {
+                      "name": "failure_count",
+                      "value": 1
+                    },
+                    "runAfter": {
+                      "Add_Error_Message_For_IP": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "IncrementVariable"
+                  }
+                }
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_IP')['statusCode']",
+                      200
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "HTTP_Request_To_Get_TIDE_Data_Of_Type_IP": [
+                  "Succeeded",
+                  "TimedOut",
+                  "Failed"
+                ]
+              },
+              "type": "If"
+            },
+            "HTTP_Request_To_Get_TIDE_Data_Of_Type_IP": {
+              "inputs": {
+                "headers": {
+                  "Authorization": "[REDACTED]"
+                },
+                "method": "GET",
+                "queries": {
+                  "fields": "@variables('fields_ip')",
+                  "ip": "@items('For_Each_IP')?['Address']",
+                  "type": "ip"
+                },
+                "uri": "@{variables('base_url')}/tide/api/data/threats"
+              },
+              "runAfter": {
+                "Set_Entity_Mapping_True_For_IP": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Set_Entity_Mapping_True_For_IP": {
+              "inputs": {
+                "name": "entity_mapping",
+                "value": "@true"
+              },
+              "type": "SetVariable"
+            }
+          },
+          "foreach": "@body('Get_IPs_From_Entities')?['IPs']",
+          "runAfter": {
+            "Get_IPs_From_Entities": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "type": "Foreach"
+        },
+        "For_Each_URL": {
+          "actions": {
+            "Condition_To_Check_URL_TIDE_Data_Fetched_Successfully": {
+              "actions": {
+                "Condition_To_Check_If_TIDE_Data_Not_Available_For_urls": {
+                  "actions": {
+                    "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_URL": {
+                      "inputs": {
+                        "body": {
+                          "incidentArmId": "@triggerBody()?['object']?['id']",
+                          "message": "<p>No TIDE Lookup Results Found For URL -&nbsp;@{items('For_Each_URL')?['Url']}</p>"
+                        },
+                        "host": {
+                          "connection": {
+                            "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                          }
+                        },
+                        "method": "post",
+                        "path": "/Incidents/Comment"
+                      },
+                      "type": "ApiConnection"
+                    },
+                    "Increment_Comment_Count_For_Empty_Response_For_URL": {
+                      "inputs": {
+                        "name": "comment_count",
+                        "value": 1
+                      },
+                      "runAfter": {
+                        "Add_Comment_To_Incident_If_No_TIDE_Data_Found_For_URL": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "IncrementVariable"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "For_Each_Threat_IOC_Of_Type_URL": {
+                        "actions": {
+                          "Condition_To_Check_Comment_Limit_Exceed_For_urls": {
+                            "actions": {
+                              "Condition_To_Verify_That_Incident_Has_99_Comments_For_urls": {
+                                "actions": {
+                                  "Add_Comment_That_Limit_Has_Been_Exceeded_For_URL": {
+                                    "inputs": {
+                                      "body": {
+                                        "incidentArmId": "@triggerBody()?['object']?['id']",
+                                        "message": "<p>Comment limit to an incident has been breached.</p>"
+                                      },
+                                      "host": {
+                                        "connection": {
+                                          "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                        }
+                                      },
+                                      "method": "post",
+                                      "path": "/Incidents/Comment"
+                                    },
+                                    "type": "ApiConnection"
+                                  }
+                                },
+                                "expression": {
+                                  "and": [
+                                    {
+                                      "equals": [
+                                        "@variables('comment_count')",
+                                        99
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "type": "If"
+                              }
+                            },
+                            "else": {
+                              "actions": {
+                                "Add_URL_TIDE_Data_As_Comment": {
+                                  "inputs": {
+                                    "body": {
+                                      "incidentArmId": "@triggerBody()?['object']?['id']",
+                                      "message": "<p>IOC - @{items('For_Each_URL')?['Url']} - @{items('For_Each_Threat_IOC_Of_Type_URL')?['type']} - @{items('For_Each_Threat_IOC_Of_Type_URL')?['class']}<br>\n@{variables('html')}</p>"
+                                    },
+                                    "host": {
+                                      "connection": {
+                                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                      }
+                                    },
+                                    "method": "post",
+                                    "path": "/Incidents/Comment"
+                                  },
+                                  "runAfter": {
+                                    "Set_HTML_With_URL_TIDE_Data": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "ApiConnection"
+                                },
+                                "Increment_Comment_Count_For_URL": {
+                                  "inputs": {
+                                    "name": "comment_count",
+                                    "value": 1
+                                  },
+                                  "runAfter": {
+                                    "Add_URL_TIDE_Data_As_Comment": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "IncrementVariable"
+                                },
+                                "Set_HTML_With_URL_TIDE_Data": {
+                                  "inputs": {
+                                    "name": "html",
+                                    "value": "<p style=\"height:0px\"><table><tbody> \n<tr><td>Type</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['type']}</td></tr>\n<tr><td>Host</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['host']}</td></tr>\n<tr><td>Domain</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['domain']}</td></tr>\n<tr><td>URL</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['url']}</td></tr>\n<tr><td>Class</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['class']}</td>\n</tr>\n<tr><td>Profile</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['profile']}</td></tr>\n<tr><td>Property</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['property']}</td></tr>\n<tr><td>Threat Level</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['threat_level']}</td></tr>\n<tr><td>Confidence</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['confidence']}</td>\n</tr>\n<tr><td>Detected</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['detected']}</td></tr>\n<tr><td>Received</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['received']}</td></tr>\n<tr><td>Imported</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['imported']}</td></tr>\n<tr><td>Expiration</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['expiration']}</td></tr>\n<tr><td >Description</td><td style=\"text-align:left\">@{items('For_Each_Threat_IOC_Of_Type_URL')?['extended']?['notes']}</td></tr>\n<tr><td >Open in CSP</td><td style=\"text-align:left\">@{variables('base_url')}/#/security_research/search/auto/@{items('For_Each_Threat_IOC_Of_Type_URL')?['url']}/summary</td></tr>\n</tbody></table></p>"
+                                  },
+                                  "type": "SetVariable"
+                                }
+                              }
+                            },
+                            "expression": {
+                              "and": [
+                                {
+                                  "greaterOrEquals": [
+                                    "@variables('comment_count')",
+                                    99
+                                  ]
+                                }
+                              ]
+                            },
+                            "type": "If"
+                          }
+                        },
+                        "foreach": "@body('Parse_TIDE_Data_For_URL')?['threat']",
+                        "type": "Foreach"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "equals": [
+                          "@body('Parse_TIDE_Data_For_URL')?['record_count']",
+                          0
+                        ]
+                      }
+                    ]
+                  },
+                  "runAfter": {
+                    "Parse_TIDE_Data_For_URL": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "If"
+                },
+                "Parse_TIDE_Data_For_URL": {
+                  "inputs": {
+                    "content": "@body('HTTP_Request_To_Get_TIDE_Data_Of_Type_URL')",
+                    "schema": {
+                      "properties": {
+                        "record_count": {
+                          "type": "integer"
+                        },
+                        "threat": {
+                          "items": {
+                            "properties": {
+                              "extended": {
+                                "type": "object"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "ParseJson"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Add_Error_Message_For_URL": {
+                    "inputs": {
+                      "name": "error_message",
+                      "value": "Error Occurred While Fetching Data For URL - @{items('For_Each_URL')?['Url']} With Status Code - @{outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_URL')['statusCode']}"
+                    },
+                    "type": "AppendToArrayVariable"
+                  },
+                  "Increment_Failure_Count_For_URL": {
+                    "inputs": {
+                      "name": "failure_count",
+                      "value": 1
+                    },
+                    "runAfter": {
+                      "Add_Error_Message_For_URL": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "IncrementVariable"
+                  }
+                }
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@outputs('HTTP_Request_To_Get_TIDE_Data_Of_Type_URL')['statusCode']",
+                      200
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "HTTP_Request_To_Get_TIDE_Data_Of_Type_URL": [
+                  "Succeeded",
+                  "Failed",
+                  "TimedOut"
+                ]
+              },
+              "type": "If"
+            },
+            "HTTP_Request_To_Get_TIDE_Data_Of_Type_URL": {
+              "inputs": {
+                "headers": {
+                  "Authorization": "[REDACTED]"
+                },
+                "method": "GET",
+                "queries": {
+                  "fields": "@variables('fields_url')",
+                  "type": "url",
+                  "url": "@items('For_Each_URL')?['Url']"
+                },
+                "uri": "@{variables('base_url')}/tide/api/data/threats"
+              },
+              "runAfter": {
+                "Set_Entity_Mapping_True_For_URL": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Set_Entity_Mapping_True_For_URL": {
+              "inputs": {
+                "name": "entity_mapping",
+                "value": "@true"
+              },
+              "type": "SetVariable"
+            }
+          },
+          "foreach": "@body('Get_URLs_From_Entities')?['URLs']",
+          "runAfter": {
+            "Get_URLs_From_Entities": [
+              "Succeeded"
+            ]
+          },
+          "runtimeConfiguration": {
+            "concurrency": {
+              "repetitions": 1
+            }
+          },
+          "type": "Foreach"
+        },
+        "Get_FileHashes_From_Entities": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/filehash"
+          },
+          "runAfter": {
+            "For_Each_URL": [
+              "Succeeded",
+              "TimedOut",
+              "Failed"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Get_Hosts_From_Entities": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/host"
+          },
+          "runAfter": {
+            "Initialize_Failure_Count": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Get_IPs_From_Entities": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/ip"
+          },
+          "runAfter": {
+            "For_Each_Host": [
+              "Succeeded",
+              "TimedOut",
+              "Failed"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Get_URLs_From_Entities": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/url"
+          },
+          "runAfter": {
+            "For_Each_IP": [
+              "Succeeded",
+              "TimedOut",
+              "Failed"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Initialize_Base_URL": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "base_url",
+                "type": "string",
+                "value": "@parameters('BaseUrl')"
+              }
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Comment_Count": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "comment_count",
+                "type": "integer",
+                "value": "@length(triggerBody()?['object']?['properties']?['Comments'])"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Entity_Mapping_False": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Entity_Mapping_False": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "entity_mapping",
+                "type": "boolean",
+                "value": "@false"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_HTML": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Error_Message": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "error_message",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Comment_Count": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Failure_Count": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "failure_count",
+                "type": "integer",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Error_Message": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Fields_For_Hash": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "fields_hash",
+                "type": "string",
+                "value": "id,type,ip,url,tld,email,hash,hash_type,host,domain,profile,property,class,threat_level,confidence,detected,received,imported,expiration,dga,up,threat_score,threat_score_rating,confidence_score,confidence_score_rating,risk_score,risk_score_rating,extended"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Fields_For_URL": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Fields_For_Host": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "fields_host",
+                "type": "string",
+                "value": "id,type,host,domain,profile,property,class,threat_level,confidence,detected,received,imported,expiration,dga,up,threat_score,threat_score_rating,confidence_score,confidence_score_rating,risk_score,risk_score_rating,extended"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Base_URL": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Fields_For_IP": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "fields_ip",
+                "type": "string",
+                "value": "id,type,ip,domain,profile,property,class,threat_level,confidence,detected,received,imported,expiration,dga,up,threat_score,threat_score_rating,confidence_score,confidence_score_rating,risk_score,risk_score_rating,extended"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Fields_For_Host": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Fields_For_URL": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "fields_url",
+                "type": "string",
+                "value": "id,type,url,tld,email,hash,hash_type,host,domain,profile,property,class,threat_level,confidence,detected,received,imported,expiration,dga,up,threat_score,threat_score_rating,confidence_score,confidence_score_rating,risk_score,risk_score_rating,extended"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Fields_For_IP": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_HTML": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "html",
+                "type": "string"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Fields_For_Hash": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "type": "Object"
+        },
+        "API Key": "[REDACTED]",
+        "BaseUrl": {
+          "defaultValue": "[REDACTED_URL]",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "Microsoft_Sentinel_incident": {
+          "inputs": {
+            "body": {
+              "callback_url": "@{listCallbackUrl()}"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "path": "/incident-creation"
+          },
+          "type": "ApiConnectionWebhook"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/MicrosoftSentinel-Infoblox-TIDE-Lookup-Comment-Enrichment",
+            "connectionName": "MicrosoftSentinel-Infoblox-TIDE-Lookup-Comment-Enrichment",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/Azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584219032932169813"
+  },
+  "tags": {
+    "hidden-SentinelTemplateName": "Infoblox-TIDE-Lookup-Comment-Enrichment",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

@@ -1,0 +1,1361 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Base-Module",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Base-Module",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-10-30T05:59:41.91693Z",
+    "createdTime": "2025-10-30T05:36:58.1180759Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Compose": {
+          "inputs": {
+            "Accounts": "@variables('AccountsArray')",
+            "AccountsCount": "@length(variables('AccountsArray'))",
+            "Domains": "@variables('DomainArray')",
+            "DomainsCount": "@length(variables('DomainArray'))",
+            "EntitiesCount": "@add(add(add(length(variables('AccountsArray')),length(variables('DomainArray'))),add(length(variables('FileArray')),length(variables('FileHashArray')))),add(add(length(variables('HostArray')),length(variables('IPArray'))),length(variables('URLArray'))))",
+            "FileHashes": "@variables('FileHashArray')",
+            "FileHashesCount": "@length(variables('FileHashArray'))",
+            "Files": "@variables('FileArray')",
+            "FilesCount": "@length(variables('FileArray'))",
+            "Hosts": "@variables('HostArray')",
+            "HostsCount": "@length(variables('HostArray'))",
+            "IPs": "@variables('IPArray')",
+            "IPsCount": "@length(variables('IPArray'))",
+            "IncidentARMId": "@triggerBody()?['IncidentARMId']",
+            "ModuleName": "@{parameters('PlaybookInternalName')}",
+            "ModuleVersions": "@outputs('Convert_to_JSON')",
+            "OtherEntities": "@body('Filter_array_-_Other')",
+            "OtherEntitiesCount": "@length(body('Filter_array_-_Other'))",
+            "TenantDisplayName": "@{body('HTTP_-_Get_Tenant')?['value']?[0]?['displayName']}",
+            "TenantId": "[REDACTED]",
+            "URLs": "@variables('URLArray')",
+            "URLsCount": "@length(variables('URLArray'))",
+            "WorkspaceId": "[REDACTED]"
+          },
+          "runAfter": {
+            "Convert_to_JSON": [
+              "Succeeded",
+              "Failed"
+            ],
+            "Filter_array_-_Other": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_Domain": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_FIleHash": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_File": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_URL": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_account": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_host": [
+              "Succeeded",
+              "Failed"
+            ],
+            "For_each_ip": [
+              "Succeeded",
+              "Failed"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Condition_-_Account_Comment": {
+          "actions": {
+            "Add_comment_to_incident_(V3)_-_User_Enrichment": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@triggerBody()?['IncidentARMId']",
+                  "message": "<p>@{body('Create_HTML_table_-_Accounts')}@{if(not(equals(outputs('Compose')?['ModuleVersions'], null)), if(equals(parameters('PlaybookVersion'),outputs('Compose')?['ModuleVersions']?[parameters('PlaybookInternalName')]), '', concat('<br>Sentinel Triage AssistanT - Update Available: Installed Version: ', parameters('PlaybookVersion'), ', Available Version: ', outputs('Compose')?['ModuleVersions']?[parameters('PlaybookInternalName')])) , '')}</p>"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/Incidents/Comment"
+              },
+              "runAfter": {
+                "Create_HTML_table_-_Accounts": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            },
+            "Create_HTML_table_-_Accounts": {
+              "inputs": {
+                "columns": [
+                  {
+                    "header": "UserPrincipalName",
+                    "value": "@coalesce(item()?['userPrincipalName'], concat(item()?['RawEntity']?['friendlyName'], ' (Unresolved Entity)'))"
+                  },
+                  {
+                    "header": "City",
+                    "value": "@item()?['city']"
+                  },
+                  {
+                    "header": "Country",
+                    "value": "@item()?['country']"
+                  },
+                  {
+                    "header": "Department",
+                    "value": "@item()?['department']"
+                  },
+                  {
+                    "header": "JobTitle",
+                    "value": "@item()?['jobTitle']"
+                  },
+                  {
+                    "header": "Office",
+                    "value": "@item()?['officeLocation']"
+                  },
+                  {
+                    "header": "AADPrivileged",
+                    "value": "@item()?['isAADPrivileged']"
+                  },
+                  {
+                    "header": "ManagerUPN",
+                    "value": "@item()?['manager']?['userPrincipalName']"
+                  },
+                  {
+                    "header": "MfaRegistered",
+                    "value": "@coalesce(item()?['isMfaRegistered'], 'Unknown')"
+                  },
+                  {
+                    "header": "SSPREnabled",
+                    "value": "@coalesce(item()?['isSSPREnabled'], 'Unknown')"
+                  },
+                  {
+                    "header": "SSPRRegistered",
+                    "value": "@coalesce(item()?['isSSPRRegistered'], 'Unknown')"
+                  }
+                ],
+                "format": "HTML",
+                "from": "@variables('AccountsArray')"
+              },
+              "type": "Table"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['AddAccountComment']",
+                  true
+                ]
+              },
+              {
+                "greater": [
+                  "@length(variables('AccountsArray'))",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Compose": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Condition_-_IP_Comment": {
+          "actions": {
+            "Add_comment_to_incident_(V3)_-_IP_Enrichment": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@triggerBody()?['IncidentARMId']",
+                  "message": "<p>@{body('Create_HTML_table_-_IP_Comment')}</p>"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/Incidents/Comment"
+              },
+              "runAfter": {
+                "Create_HTML_table_-_IP_Comment": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            },
+            "Create_HTML_table_-_IP_Comment": {
+              "inputs": {
+                "columns": [
+                  {
+                    "header": "IP",
+                    "value": "@item()?['ipAddr']"
+                  },
+                  {
+                    "header": "City",
+                    "value": "@item()?['city']"
+                  },
+                  {
+                    "header": "State",
+                    "value": "@item()?['state']"
+                  },
+                  {
+                    "header": "Country",
+                    "value": "@item()?['country']"
+                  },
+                  {
+                    "header": "Organization",
+                    "value": "@item()?['organization']"
+                  },
+                  {
+                    "header": "OrganizationType",
+                    "value": "@item()?['organizationType']"
+                  },
+                  {
+                    "header": "ASN",
+                    "value": "@item()?['asn']"
+                  }
+                ],
+                "format": "HTML",
+                "from": "@variables('IPComment')"
+              },
+              "type": "Table"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['AddIPComment']",
+                  true
+                ]
+              },
+              {
+                "greater": [
+                  "@length(variables('IPComment'))",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Compose": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Condition_Entity_Check": {
+          "actions": {
+            "Add_comment_to_incident_-_No_Entities": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@triggerBody()?['IncidentARMId']",
+                  "message": "<p>The Microsoft Sentinel Triage AssistanT failed to analyze this incident. This error was due to no incident entities being available at the time the incident was processed.</p>"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/Incidents/Comment"
+              },
+              "type": "ApiConnection"
+            },
+            "Response_-_No_Entities_Found": {
+              "inputs": {
+                "body": {
+                  "Error": "@{parameters('PlaybookInternalName')} failed to execute with status no entities found",
+                  "PlaybookName": "@{workflow()?['name']}",
+                  "PlaybookResourceId": "@{workflow()?['id']}",
+                  "PlaybookRunId": "@{workflow()?['run']?['name']}",
+                  "PlaybookVersion": "@parameters('PlaybookVersion')"
+                },
+                "statusCode": 404
+              },
+              "kind": "Http",
+              "runAfter": {
+                "Add_comment_to_incident_-_No_Entities": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Response"
+            },
+            "Terminate": {
+              "inputs": {
+                "runError": {
+                  "code": "404",
+                  "message": "No entities present in incident trigger"
+                },
+                "runStatus": "Failed"
+              },
+              "runAfter": {
+                "Response_-_No_Entities_Found": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Terminate"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@length(triggerBody()?['Entities'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {},
+          "type": "If"
+        },
+        "Convert_to_JSON": {
+          "inputs": "@json(body('HTTP_-_Version_Download'))",
+          "runAfter": {
+            "HTTP_-_Version_Download": [
+              "Succeeded",
+              "Failed"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Filter_array_-_Accounts": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'account')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_Domains": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'dnsresolution')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_File_Hashes": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'filehash')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_Files": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'file')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_Hosts": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'host')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_IPs": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'ip')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_Other": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@and(not(equals(toLower(item()['kind']), 'url')),not(equals(toLower(item()['kind']), 'ip')),not(equals(toLower(item()['kind']), 'host')),not(equals(toLower(item()['kind']), 'file')),not(equals(toLower(item()['kind']), 'filehash')),not(equals(toLower(item()['kind']), 'dnsresolution')),not(equals(toLower(item()['kind']), 'account')))"
+          },
+          "runAfter": {
+            "HTTP_-_Get_Tenant": [
+              "Succeeded",
+              "Failed"
+            ]
+          },
+          "type": "Query"
+        },
+        "Filter_array_-_URLs": {
+          "inputs": {
+            "from": "@triggerBody()?['Entities']",
+            "where": "@equals(toLower(item()['kind']), 'url')"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "For_each_Domain": {
+          "actions": {
+            "Append_to_DomainArray": {
+              "inputs": {
+                "name": "DomainArray",
+                "value": {
+                  "RawEntity": "@item()['properties']"
+                }
+              },
+              "type": "AppendToArrayVariable"
+            }
+          },
+          "foreach": "@body('Filter_array_-_Domains')",
+          "runAfter": {
+            "Initialize_DomainArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_FIleHash": {
+          "actions": {
+            "Append_to_FileHashArray": {
+              "inputs": {
+                "name": "FileHashArray",
+                "value": {
+                  "RawEntity": "@items('For_each_FIleHash')['properties']"
+                }
+              },
+              "type": "AppendToArrayVariable"
+            }
+          },
+          "foreach": "@body('Filter_array_-_File_Hashes')",
+          "runAfter": {
+            "Initialize_FileHashArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_File": {
+          "actions": {
+            "Append_to_FileArray": {
+              "inputs": {
+                "name": "FileArray",
+                "value": {
+                  "RawEntity": "@items('For_each_File')['properties']"
+                }
+              },
+              "type": "AppendToArrayVariable"
+            }
+          },
+          "foreach": "@body('Filter_array_-_Files')",
+          "runAfter": {
+            "Initialize_FileArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_URL": {
+          "actions": {
+            "Append_to_URLArray": {
+              "inputs": {
+                "name": "URLArray",
+                "value": {
+                  "RawEntity": "@items('For_each_URL')['properties']"
+                }
+              },
+              "type": "AppendToArrayVariable"
+            }
+          },
+          "foreach": "@body('Filter_array_-_URLs')",
+          "runAfter": {
+            "Initialize_URLArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_account": {
+          "actions": {
+            "Append_to_AccountArray": {
+              "inputs": {
+                "name": "AccountsArray",
+                "value": "@outputs('Compose_User')"
+              },
+              "runAfter": {
+                "Compose_User": [
+                  "Succeeded"
+                ]
+              },
+              "type": "AppendToArrayVariable"
+            },
+            "Append_to_AccountArray_Unenriched": {
+              "inputs": {
+                "name": "AccountsArray",
+                "value": "@outputs('Compose_User_Unenriched')"
+              },
+              "runAfter": {
+                "Compose_User_Unenriched": [
+                  "Succeeded"
+                ]
+              },
+              "type": "AppendToArrayVariable"
+            },
+            "Compose_UPN": {
+              "inputs": "@coalesce(body('HTTP_-_Email')?['value']?[0]?['userPrincipalName'],body('HTTP_-_UPN')?['userPrincipalName'],body('HTTP_-_AADId')?['userPrincipalName'],body('HTTP_-_ObjectSid')?['value']?[0]?['userPrincipalName'],body('HTTP_-_SamAccountName')?['value']?[0]?['userPrincipalName'],body('HTTP_-_DistinguishedName')?['value']?[0]?['userPrincipalName'])",
+              "runAfter": {
+                "Compose_UserId": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose"
+            },
+            "Compose_User": {
+              "inputs": "@addProperty(addProperty(addProperty(addProperty(addProperty(addProperty(coalesce(body('HTTP_-_Email')?['value']?[0],body('HTTP_-_UPN'),body('HTTP_-_AADId'),body('HTTP_-_ObjectSid')?['value']?[0],body('HTTP_-_SamAccountName')?['value']?[0],body('HTTP_-_DistinguishedName')?['value']?[0]), 'AssignedRoles', body('Select_Roles')), 'RawEntity', item()['RawEntity']), 'isAADPrivileged', if(greater(length(body('Select_Roles')), 0), true, false)), 'isMfaRegistered', body('HTTP_-_Security_Info')?['value']?[0]?['isMfaRegistered']), 'isSSPREnabled', body('HTTP_-_Security_Info')?['value']?[0]?['isEnabled']), 'isSSPRRegistered', body('HTTP_-_Security_Info')?['value']?[0]?['isRegistered'])",
+              "runAfter": {
+                "HTTP_-_Security_Info": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "Compose"
+            },
+            "Compose_UserId": {
+              "inputs": "@coalesce(body('HTTP_-_Email')?['value']?[0]?['id'],body('HTTP_-_UPN')?['id'],body('HTTP_-_AADId')?['id'],body('HTTP_-_ObjectSid')?['value']?[0]?['id'],body('HTTP_-_SamAccountName')?['value']?[0]?['id'],body('HTTP_-_DistinguishedName')?['value']?[0]?['id'])",
+              "runAfter": {
+                "Switch": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose"
+            },
+            "Compose_User_Unenriched": {
+              "inputs": {
+                "RawEntity": "@item()['RawEntity']"
+              },
+              "runAfter": {
+                "HTTP_-_Roles": [
+                  "Skipped",
+                  "Failed"
+                ]
+              },
+              "type": "Compose"
+            },
+            "HTTP_-_Roles": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "method": "GET",
+                "uri": "[REDACTED_URL]'@{outputs('Compose_UserId')}'&$expand=roleDefinition"
+              },
+              "runAfter": {
+                "Compose_UPN": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "HTTP_-_Security_Info": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "method": "GET",
+                "uri": "[REDACTED_URL]'@{outputs('Compose_UPN')}'"
+              },
+              "runAfter": {
+                "Select_Roles": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Select_Roles": {
+              "inputs": {
+                "from": "@body('HTTP_-_Roles')['value']",
+                "select": {
+                  "Role": "@item()['roleDefinition']['displayName']"
+                }
+              },
+              "runAfter": {
+                "HTTP_-_Roles": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select"
+            },
+            "Switch": {
+              "cases": {
+                "Case_-_AADId": {
+                  "actions": {
+                    "HTTP_-_AADId": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "[REDACTED_URL]",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "GET",
+                        "uri": "[REDACTED_URL]'For_each_account')['aadUserId']}?$select=@{variables('SelectProperties')}"
+                      },
+                      "type": "Http"
+                    }
+                  },
+                  "case": "AADId"
+                },
+                "Case_-_DistinguishedName": {
+                  "actions": {
+                    "HTTP_-_DistinguishedName": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "[REDACTED_URL]",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "GET",
+                        "uri": "[REDACTED_URL]'@{items('For_each_account')['accountName']}')&$select=@{variables('SelectProperties')}"
+                      },
+                      "type": "Http"
+                    }
+                  },
+                  "case": "DistinguishedName"
+                },
+                "Case_-_ObjectSid": {
+                  "actions": {
+                    "HTTP_-_ObjectSid": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "[REDACTED_URL]",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "GET",
+                        "uri": "[REDACTED_URL]'@{items('For_each_account')['sid']}')&$select=@{variables('SelectProperties')}"
+                      },
+                      "type": "Http"
+                    }
+                  },
+                  "case": "ObjectSid"
+                },
+                "Case_-_SamAccountName": {
+                  "actions": {
+                    "Filter_array": {
+                      "inputs": {
+                        "from": "@body('HTTP_-_SamAccountName')['value']",
+                        "where": "@and(equals(item()['onPremisesSamAccountName'], items('For_each_account')['accountName']),equals(toUpper(split(item()['onPremisesDomainName'], '.')[0]), items('For_each_account')['ntDomain']))"
+                      },
+                      "runAfter": {
+                        "HTTP_-_SamAccountName": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Query"
+                    },
+                    "HTTP_-_SamAccountName": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "[REDACTED_URL]",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "GET",
+                        "uri": "[REDACTED_URL]'@{items('For_each_account')['accountName']}'%20or%20startswith(onPremisesUserPrincipalName,'@{items('For_each_account')['accountName']}')&$select=@{variables('SelectProperties')}"
+                      },
+                      "type": "Http"
+                    }
+                  },
+                  "case": "SamAccountName"
+                },
+                "Case_-_UPN": {
+                  "actions": {
+                    "HTTP_-_Email": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "[REDACTED_URL]",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "GET",
+                        "uri": "[REDACTED_URL]'@{concat(item()['accountName'], '@', item()['upnSuffix'])}')&$select=@{variables('SelectProperties')}"
+                      },
+                      "runAfter": {
+                        "HTTP_-_UPN": [
+                          "Failed"
+                        ]
+                      },
+                      "type": "Http"
+                    },
+                    "HTTP_-_UPN": {
+                      "inputs": {
+                        "authentication": {
+                          "audience": "[REDACTED_URL]",
+                          "type": "ManagedServiceIdentity"
+                        },
+                        "method": "GET",
+                        "uri": "[REDACTED_URL]'accountName'], '@', item()['upnSuffix'])}?$select=@{variables('SelectProperties')}"
+                      },
+                      "type": "Http"
+                    }
+                  },
+                  "case": "UPN"
+                }
+              },
+              "default": {
+                "actions": {}
+              },
+              "expression": "@item()['accountType']",
+              "type": "Switch"
+            }
+          },
+          "foreach": "@body('Select_Accounts')",
+          "runAfter": {
+            "Initialize_Select_Properties": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_host": {
+          "actions": {
+            "Append_to_array_variable": {
+              "inputs": {
+                "name": "HostArray",
+                "value": {
+                  "DnsDomain": "@{items('For_each_host')['properties']?['dnsDomain']}",
+                  "FQDN": "@{concat(item()['properties']?['hostName'], '.', item()['properties']?['dnsDomain'])}",
+                  "Hostname": "@{items('For_each_host')['properties']?['hostName']}",
+                  "RawEntity": "@item()['properties']"
+                }
+              },
+              "type": "AppendToArrayVariable"
+            }
+          },
+          "foreach": "@body('Filter_array_-_Hosts')",
+          "runAfter": {
+            "Initialize_HostArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_ip": {
+          "actions": {
+            "Condition": {
+              "actions": {
+                "Append_to_IPArray_-_Geo_Failure": {
+                  "inputs": {
+                    "name": "IPArray",
+                    "value": {
+                      "Address": "@{items('For_each_ip')['properties']['address']}",
+                      "GeoData": {},
+                      "RawEntity": "@items('For_each_ip')['properties']"
+                    }
+                  },
+                  "runAfter": {
+                    "HTTP_-_Get_Geo_Data": [
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "AppendToArrayVariable"
+                },
+                "Append_to_IPArray_With_GeoData": {
+                  "inputs": {
+                    "name": "IPArray",
+                    "value": {
+                      "Address": "@{items('For_each_ip')['properties']['address']}",
+                      "GeoData": "@body('HTTP_-_Get_Geo_Data')",
+                      "RawEntity": "@items('For_each_ip')['properties']"
+                    }
+                  },
+                  "runAfter": {
+                    "HTTP_-_Get_Geo_Data": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "AppendToArrayVariable"
+                },
+                "Append_to_IPComment": {
+                  "inputs": {
+                    "name": "IPComment",
+                    "value": "@body('HTTP_-_Get_Geo_Data')"
+                  },
+                  "runAfter": {
+                    "Append_to_IPArray_With_GeoData": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "AppendToArrayVariable"
+                },
+                "HTTP_-_Get_Geo_Data": {
+                  "inputs": {
+                    "authentication": {
+                      "audience": "[REDACTED_URL]",
+                      "type": "ManagedServiceIdentity"
+                    },
+                    "method": "GET",
+                    "queries": {
+                      "api-version": "2019-01-01-preview",
+                      "ipaddress": "@{items('For_each_ip')['properties']['address']}"
+                    },
+                    "uri": "[REDACTED_URL]'IncidentARMId'], '/providers/')[0]}/providers/Microsoft.SecurityInsights/enrichment/ip/geodata/"
+                  },
+                  "type": "Http"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Append_to_IPArray_Without_GeoData": {
+                    "inputs": {
+                      "name": "IPArray",
+                      "value": {
+                        "Address": "@{items('For_each_ip')['properties']['address']}",
+                        "GeoData": {},
+                        "RawEntity": "@items('For_each_ip')['properties']"
+                      }
+                    },
+                    "type": "AppendToArrayVariable"
+                  }
+                }
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@triggerBody()?['EnrichIPsWithGeoData']",
+                      true
+                    ]
+                  }
+                ]
+              },
+              "type": "If"
+            }
+          },
+          "foreach": "@body('Filter_array_-_IPs')",
+          "runAfter": {
+            "Initialize_IPComment_Array": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "HTTP_-_Get_Tenant": {
+          "inputs": {
+            "authentication": {
+              "audience": "[REDACTED_URL]",
+              "type": "ManagedServiceIdentity"
+            },
+            "method": "GET",
+            "uri": "[REDACTED_URL]"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http"
+        },
+        "HTTP_-_Test_API_Access": {
+          "inputs": {
+            "authentication": {
+              "audience": "[REDACTED_URL]",
+              "type": "ManagedServiceIdentity"
+            },
+            "method": "GET",
+            "uri": "[REDACTED_URL]"
+          },
+          "runAfter": {
+            "Condition_Entity_Check": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http"
+        },
+        "HTTP_-_Version_Download": {
+          "inputs": {
+            "method": "GET",
+            "retryPolicy": {
+              "count": 2,
+              "interval": "PT10S",
+              "type": "fixed"
+            },
+            "uri": "@{outputs('HTTP_-_Version_Redirect')['headers']?['Location']}"
+          },
+          "runAfter": {
+            "HTTP_-_Version_Redirect": [
+              "Succeeded",
+              "Failed"
+            ]
+          },
+          "type": "Http"
+        },
+        "HTTP_-_Version_Redirect": {
+          "inputs": {
+            "method": "GET",
+            "retryPolicy": {
+              "count": 2,
+              "interval": "PT10S",
+              "type": "fixed"
+            },
+            "uri": "[REDACTED_URL]"
+          },
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http"
+        },
+        "Initialize_AccountsArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "AccountsArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Select_Accounts": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_DomainArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "DomainArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Filter_array_-_Domains": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_FileArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "FileArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Filter_array_-_Files": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_FileHashArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "FileHashArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Filter_array_-_File_Hashes": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_HostArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "HostArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Filter_array_-_Hosts": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_IPArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "IPArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Filter_array_-_IPs": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_IPComment_Array": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "IPComment",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_IPArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Select_Properties": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "SelectProperties",
+                "type": "string",
+                "value": "userPrincipalName,id,onPremisesSecurityIdentifier,onPremisesDistinguishedName,onPremisesDomainName,onPremisesSamAccountName,onPremisesSyncEnabled,mail,city,state,country,department,jobTitle,officeLocation,accountEnabled&$expand=manager($select=userPrincipalName,mail,id)"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_AccountsArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_URLArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "URLArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Filter_array_-_URLs": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Response": {
+          "inputs": {
+            "body": "@outputs('Compose')",
+            "statusCode": 200
+          },
+          "kind": "Http",
+          "runAfter": {
+            "Condition_-_Account_Comment": [
+              "Succeeded",
+              "Failed"
+            ],
+            "Condition_-_IP_Comment": [
+              "Succeeded",
+              "Failed"
+            ]
+          },
+          "type": "Response"
+        },
+        "Response_-_API_Failure": {
+          "inputs": {
+            "body": {
+              "Error": "@{parameters('PlaybookInternalName')} failed to execute with status @{outputs('HTTP_-_Test_API_Access')['statusCode']}",
+              "PlaybookName": "@{workflow()?['name']}",
+              "PlaybookResourceId": "@{workflow()?['id']}",
+              "PlaybookRunId": "@{workflow()?['run']?['name']}",
+              "PlaybookVersion": "@parameters('PlaybookVersion')",
+              "SourceError": "@body('HTTP_-_Test_API_Access')"
+            },
+            "statusCode": "@outputs('HTTP_-_Test_API_Access')['statusCode']"
+          },
+          "kind": "Http",
+          "runAfter": {
+            "HTTP_-_Test_API_Access": [
+              "Failed"
+            ]
+          },
+          "type": "Response"
+        },
+        "Select_Accounts": {
+          "inputs": {
+            "from": "@body('Filter_array_-_Accounts')",
+            "select": {
+              "RawEntity": "@item()['properties']",
+              "aadUserId": "@item()['properties']?['aadUserId']",
+              "accountName": "@item()['properties']?['accountName']",
+              "accountType": "@if(not(empty(item()['properties']?['aadUserId'])), 'AADId', if(not(empty(item()['properties']?['upnSuffix'])), 'UPN', if(not(empty(item()['properties']?['sid'])), 'ObjectSid', if(not(empty(item()['properties']?['ntDomain'])), 'SamAccountName', if(contains(item()['properties']?['accountName'], ',DC='), 'DistinguishedName', 'Unknown')))))",
+              "ntDomain": "@item()['properties']?['ntDomain']",
+              "sid": "@item()['properties']?['sid']",
+              "upnSuffix": "@item()['properties']?['upnSuffix']"
+            }
+          },
+          "runAfter": {
+            "Filter_array_-_Accounts": [
+              "Succeeded"
+            ]
+          },
+          "type": "Select"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "BaseModule",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.4.0",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "enrich": {
+          "inputs": {
+            "schema": {
+              "properties": {
+                "AddAccountComment": {
+                  "type": "boolean"
+                },
+                "AddIPComment": {
+                  "type": "boolean"
+                },
+                "EnrichIPsWithGeoData": {
+                  "type": "boolean"
+                },
+                "Entities": {
+                  "description": "Click here and select the Entities object from the Dynamic content menu",
+                  "type": "array"
+                },
+                "IncidentARMId": {
+                  "description": "Click here and select the Incident ARM ID object from the Dynamic content menu",
+                  "type": "string"
+                },
+                "WorkspaceId": "[REDACTED]"
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Base-Module",
+            "connectionName": "azuresentinel-Base-Module",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584398029035768798"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

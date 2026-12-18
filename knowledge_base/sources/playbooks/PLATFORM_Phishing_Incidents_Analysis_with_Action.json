@@ -1,0 +1,596 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Phishing_Incidents_Analysis_with_Action",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Phishing_Incidents_Analysis_with_Action",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-09-12T18:43:27.334843Z",
+    "createdTime": "2025-09-12T13:02:19.0998727Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Create_CSV_table": {
+          "inputs": {
+            "columns": [
+              {
+                "value": "@uriHost(item()['url'])"
+              }
+            ],
+            "format": "CSV",
+            "from": "@body('Parse_JSON_URLs')"
+          },
+          "runAfter": {
+            "Parse_JSON_URLs": [
+              "Succeeded"
+            ]
+          },
+          "type": "Table"
+        },
+        "Entities_-_Get_Accounts": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/account"
+          },
+          "runAfter": {
+            "Set_variable_EmailEntities": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Entities_-_Get_FileHashes": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/filehash"
+          },
+          "runAfter": {
+            "Set_variable_EmailEntities": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Entities_-_Get_IPs": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/ip"
+          },
+          "runAfter": {
+            "Set_variable_EmailEntities": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Entities_-_Get_URLs": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/url"
+          },
+          "runAfter": {
+            "Set_variable_EmailEntities": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "For_each": {
+          "actions": {
+            "Create_HTML_table": {
+              "inputs": {
+                "columns": [
+                  {
+                    "value": "@item()?['additionalData']?['UserPrincipalName']"
+                  }
+                ],
+                "format": "HTML",
+                "from": "@body('Parse_JSON_Accounts')"
+              },
+              "type": "Table"
+            },
+            "Get_risk_detections": {
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azureadip']['connectionId']"
+                  }
+                },
+                "method": "get",
+                "path": "/beta/riskDetections/@{encodeURIComponent(body('Create_HTML_table'))}"
+              },
+              "runAfter": {
+                "Create_HTML_table": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            },
+            "Get_user": {
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuread']['connectionId']"
+                  }
+                },
+                "method": "get",
+                "path": "/v1.0/users/@{encodeURIComponent(item()?['additionalData']?['UserPrincipalName'])}"
+              },
+              "runAfter": {
+                "Create_HTML_table": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "foreach": "@outputs('Parse_JSON_Accounts')['body']",
+          "runAfter": {
+            "Parse_JSON_Accounts": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_1": {
+          "actions": {
+            "Get_URL_report": {
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['virustotal']['connectionId']"
+                  }
+                },
+                "method": "get",
+                "path": "/api/v3/urls/@{encodeURIComponent(items('For_each_1'))}"
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "foreach": "@body('Create_CSV_table')",
+          "runAfter": {
+            "Create_CSV_table": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_FileHash": {
+          "actions": {
+            "Get_file_report": {
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['virustotal']['connectionId']"
+                  }
+                },
+                "method": "get",
+                "path": "/api/v3/files/connectorV2/@{encodeURIComponent(items('For_each_FileHash')?['Value'])}"
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "foreach": "@body('Entities_-_Get_FileHashes')?['Filehashes']",
+          "runAfter": {
+            "Entities_-_Get_FileHashes": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "For_each_IP": {
+          "actions": {
+            "Get_an_IP_report": {
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['virustotal']['connectionId']"
+                  }
+                },
+                "method": "get",
+                "path": "/api/v3/ip_addresses/connectorV2/@{encodeURIComponent(item()?['Address'])}"
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "foreach": "@body('Entities_-_Get_IPs')?['IPs']",
+          "runAfter": {
+            "Entities_-_Get_IPs": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "Initialize_variables": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "EmailEntity",
+                "type": "array",
+                "value": []
+              },
+              {
+                "name": "URLs",
+                "type": "array",
+                "value": []
+              },
+              {
+                "name": "IPAddresses",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {},
+          "type": "InitializeVariable"
+        },
+        "Parse_JSON_Accounts": {
+          "inputs": {
+            "content": "@body('Entities_-_Get_Accounts')",
+            "schema": {
+              "items": {
+                "properties": {
+                  "Name": {
+                    "type": "string"
+                  },
+                  "Type": {
+                    "type": "string"
+                  },
+                  "aadTenantId": "[REDACTED]",
+                  "aadUserId": {
+                    "type": "string"
+                  },
+                  "accountName": {
+                    "type": "string"
+                  },
+                  "additionalData": {
+                    "properties": {
+                      "AccountName": {
+                        "type": "string"
+                      },
+                      "AliasNames": {
+                        "type": "string"
+                      },
+                      "IsDeleted": {
+                        "type": "string"
+                      },
+                      "IsEnabled": {
+                        "type": "string"
+                      },
+                      "MailAddress": {
+                        "type": "string"
+                      },
+                      "Sources": {
+                        "type": "string"
+                      },
+                      "SyncFromAad": {
+                        "type": "string"
+                      },
+                      "TransitiveDirectoryRoles": {
+                        "type": "string"
+                      },
+                      "UpnName": {
+                        "type": "string"
+                      },
+                      "UserPrincipalName": {
+                        "type": "string"
+                      },
+                      "UserType": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "displayName": {
+                    "type": "string"
+                  },
+                  "friendlyName": {
+                    "type": "string"
+                  },
+                  "isDomainJoined": {
+                    "type": "boolean"
+                  },
+                  "sid": {
+                    "type": "string"
+                  },
+                  "upnSuffix": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "accountName",
+                  "upnSuffix",
+                  "sid",
+                  "aadTenantId",
+                  "aadUserId",
+                  "isDomainJoined",
+                  "displayName",
+                  "additionalData",
+                  "friendlyName",
+                  "Type",
+                  "Name"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "runAfter": {
+            "Entities_-_Get_Accounts": [
+              "Succeeded"
+            ]
+          },
+          "type": "ParseJson"
+        },
+        "Parse_JSON_URLs": {
+          "inputs": {
+            "content": "@body('Entities_-_Get_URLs')?['URLs']",
+            "schema": {
+              "items": {
+                "properties": {
+                  "Type": {
+                    "type": "string"
+                  },
+                  "additionalData": {
+                    "properties": {
+                      "DetonationFinalUrl": {
+                        "type": "string"
+                      },
+                      "DetonationVerdict": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "friendlyName": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url",
+                  "friendlyName",
+                  "Type"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "runAfter": {
+            "Entities_-_Get_URLs": [
+              "Succeeded"
+            ]
+          },
+          "type": "ParseJson"
+        },
+        "Set_variable_EmailEntities": {
+          "inputs": {
+            "name": "EmailEntity",
+            "value": "@triggerBody()?['object']?['properties']?['relatedEntities']"
+          },
+          "runAfter": {
+            "Initialize_variables": [
+              "Succeeded"
+            ]
+          },
+          "type": "SetVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        }
+      },
+      "triggers": {
+        "Microsoft_Sentinel_incident": {
+          "inputs": {
+            "body": {
+              "callback_url": "@{listCallbackUrl()}"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "path": "/incident-creation"
+          },
+          "type": "ApiConnectionWebhook"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azuread": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuread",
+            "connectionName": "azuread",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuread"
+          },
+          "azureadip": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azureadip",
+            "connectionName": "azureadip",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azureadip"
+          },
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-TestPlaybook",
+            "connectionName": "azuresentinel-TestPlaybook",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          },
+          "azuresentinel-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Phishing_Email_Analysis",
+            "connectionName": "azuresentinel-Phishing_Email_Analysis",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          },
+          "virustotal": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/virustotal",
+            "connectionName": "virustotal",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/virustotal"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584439042781566110"
+  },
+  "tags": {},
+  "type": "Microsoft.Logic/workflows"
+}

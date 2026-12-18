@@ -1,0 +1,594 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Infoblox-Data-Connector-Trigger-Sync",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Infoblox-Data-Connector-Trigger-Sync",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-05-25T09:30:53.1361926Z",
+    "createdTime": "2026-05-25T09:30:53.1397475Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "For_each_app": {
+          "actions": {
+            "Sync_timer_trigger_request": {
+              "inputs": {
+                "headers": {
+                  "Authorization": "[REDACTED]"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Manage')}.azure.com/subscriptions/@{variables('Subscription Id')}/resourceGroups/@{variables('Resource Group Name')}/providers/Microsoft.Web/sites/@{items('For_each_app')?['name']}/syncfunctiontriggers?api-version=2022-03-01"
+              },
+              "type": "Http"
+            }
+          },
+          "foreach": "@body('Get_all_Infoblox_Function_apps')",
+          "runAfter": {
+            "Get_all_Infoblox_Function_apps": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "Get_Auth_token": "[REDACTED]",
+        "Get_all_Infoblox_Function_apps": {
+          "inputs": {
+            "from": "@body('Get_all_running_function_app')",
+            "where": "@or(startsWith(item()?['name'], 'Curr'), startsWith(item()?['name'], 'Hist'),startsWith(item()?['name'], 'Jparsehist'),startsWith(item()?['name'], 'Jparsecurr'),startsWith(item()?['name'], 'indhist'),startsWith(item()?['name'], 'indcurr'),startsWith(item()?['name'], 'dossierlook'))"
+          },
+          "runAfter": {
+            "Get_all_running_function_app": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Get_all_running_function_app": {
+          "inputs": {
+            "from": "@body('Parse_function_app_list')?['value']",
+            "where": "@equals(item()?['properties']?['state'], 'Running')"
+          },
+          "runAfter": {
+            "Parse_function_app_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "Get_function_app_list": {
+          "inputs": {
+            "headers": {
+              "Authorization": "[REDACTED]"
+            },
+            "method": "GET",
+            "uri": "[REDACTED_URL]'Manage')}.azure.com/subscriptions/@{variables('Subscription Id')}/resourceGroups/@{variables('Resource Group Name')}/providers/Microsoft.Web/sites?api-version=2022-03-01"
+          },
+          "runAfter": {
+            "Parse_Auth_token": "[REDACTED]"
+          },
+          "type": "Http"
+        },
+        "Initialize_Client_Id": "[REDACTED]",
+        "Initialize_Client_Secret": "[REDACTED]",
+        "Initialize_Management_variable": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "Manage",
+                "type": "string",
+                "value": "management"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Microsoftonline_variable": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Microsoftonline_variable": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "MicrosoftOnline",
+                "type": "string",
+                "value": "microsoftonline"
+              }
+            ]
+          },
+          "runAfter": {
+            "Subscription_Id": "[REDACTED]"
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Resource_Group": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "Resource Group Name",
+                "type": "string",
+                "value": "Platform"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Client_Secret": "[REDACTED]"
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Tenant_Id": "[REDACTED]",
+        "Parse_Auth_token": "[REDACTED]",
+        "Parse_function_app_list": {
+          "inputs": {
+            "content": "@body('Get_function_app_list')",
+            "schema": {
+              "properties": {
+                "value": {
+                  "items": {
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "identity": {
+                        "properties": {
+                          "principalId": {
+                            "type": "string"
+                          },
+                          "tenantId": "[REDACTED]",
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "kind": {
+                        "type": "string"
+                      },
+                      "location": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "properties": {
+                        "properties": {
+                          "adminEnabled": {
+                            "type": "boolean"
+                          },
+                          "afdEnabled": {
+                            "type": "boolean"
+                          },
+                          "availabilityState": {
+                            "type": "string"
+                          },
+                          "clientAffinityEnabled": {
+                            "type": "boolean"
+                          },
+                          "clientCertEnabled": {
+                            "type": "boolean"
+                          },
+                          "clientCertMode": {
+                            "type": "string"
+                          },
+                          "containerSize": {
+                            "type": "integer"
+                          },
+                          "contentAvailabilityState": {
+                            "type": "string"
+                          },
+                          "csrs": {
+                            "type": "array"
+                          },
+                          "customDomainVerificationId": {
+                            "type": "string"
+                          },
+                          "dailyMemoryTimeQuota": {
+                            "type": "integer"
+                          },
+                          "defaultHostName": {
+                            "type": "string"
+                          },
+                          "defaultHostNameScope": {
+                            "type": "string"
+                          },
+                          "deploymentId": {
+                            "type": "string"
+                          },
+                          "dnsConfiguration": {
+                            "type": "object"
+                          },
+                          "eligibleLogCategories": {
+                            "type": "string"
+                          },
+                          "enabled": {
+                            "type": "boolean"
+                          },
+                          "enabledHostNames": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "endToEndEncryptionEnabled": {
+                            "type": "boolean"
+                          },
+                          "ftpUsername": {
+                            "type": "string"
+                          },
+                          "ftpsHostName": {
+                            "type": "string"
+                          },
+                          "functionsRuntimeAdminIsolationEnabled": {
+                            "type": "boolean"
+                          },
+                          "homeStamp": {
+                            "type": "string"
+                          },
+                          "hostNameSslStates": {
+                            "items": {
+                              "properties": {
+                                "hostType": {
+                                  "type": "string"
+                                },
+                                "ipBasedSslState": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "sslState": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "sslState",
+                                "ipBasedSslResult",
+                                "virtualIP",
+                                "virtualIPv6",
+                                "thumbprint",
+                                "certificateResourceId",
+                                "toUpdate",
+                                "toUpdateIpBasedSsl",
+                                "ipBasedSslState",
+                                "hostType"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "hostNames": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "hostNamesDisabled": {
+                            "type": "boolean"
+                          },
+                          "httpsOnly": {
+                            "type": "boolean"
+                          },
+                          "hyperV": {
+                            "type": "boolean"
+                          },
+                          "inboundIpAddress": {
+                            "type": "string"
+                          },
+                          "ipMode": {
+                            "type": "string"
+                          },
+                          "isXenon": {
+                            "type": "boolean"
+                          },
+                          "keyVaultReferenceIdentity": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "lastModifiedTimeUtc": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "outboundIpAddresses": {
+                            "type": "string"
+                          },
+                          "possibleInboundIpAddresses": {
+                            "type": "string"
+                          },
+                          "possibleOutboundIpAddresses": {
+                            "type": "string"
+                          },
+                          "redundancyMode": {
+                            "type": "string"
+                          },
+                          "repositorySiteName": {
+                            "type": "string"
+                          },
+                          "reserved": {
+                            "type": "boolean"
+                          },
+                          "resourceGroup": {
+                            "type": "string"
+                          },
+                          "runtimeAvailabilityState": {
+                            "type": "string"
+                          },
+                          "scmSiteAlsoStopped": {
+                            "type": "boolean"
+                          },
+                          "secretsCollection": "[REDACTED]",
+                          "selfLink": {
+                            "type": "string"
+                          },
+                          "serverFarmId": {
+                            "type": "string"
+                          },
+                          "siteConfig": {
+                            "properties": {
+                              "acrUseManagedIdentityCreds": {
+                                "type": "boolean"
+                              },
+                              "alwaysOn": {
+                                "type": "boolean"
+                              },
+                              "functionAppScaleLimit": {
+                                "type": "integer"
+                              },
+                              "http20Enabled": {
+                                "type": "boolean"
+                              },
+                              "linuxFxVersion": {
+                                "type": "string"
+                              },
+                              "minimumElasticInstanceCount": {
+                                "type": "integer"
+                              },
+                              "numberOfWorkers": {
+                                "type": "integer"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "siteDisabledReason": {
+                            "type": "integer"
+                          },
+                          "siteProperties": {
+                            "properties": {
+                              "properties": {
+                                "items": {
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "value": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "value"
+                                  ],
+                                  "type": "object"
+                                },
+                                "type": "array"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "sku": {
+                            "type": "string"
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "storageAccountRequired": {
+                            "type": "boolean"
+                          },
+                          "storageRecoveryDefaultState": {
+                            "type": "string"
+                          },
+                          "usageState": {
+                            "type": "string"
+                          },
+                          "vnetBackupRestoreEnabled": {
+                            "type": "boolean"
+                          },
+                          "vnetContentShareEnabled": {
+                            "type": "boolean"
+                          },
+                          "vnetImagePullEnabled": {
+                            "type": "boolean"
+                          },
+                          "vnetRouteAllEnabled": {
+                            "type": "boolean"
+                          },
+                          "webSpace": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "tags": {
+                        "properties": {
+                          "Jira": {
+                            "type": "string"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "type": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "type",
+                      "kind",
+                      "location",
+                      "properties"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {
+            "Get_function_app_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "ParseJson"
+        },
+        "Subscription_Id": "[REDACTED]"
+      },
+      "contentVersion": "1.0.0.0",
+      "triggers": {
+        "manual": {
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {},
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584219054323858483"
+  },
+  "tags": {
+    "hidden-SentinelTemplateName": "Infoblox-Data-Connector-Trigger-Sync",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

@@ -1,0 +1,579 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Infoblox-SOC-Import-Indicators-TI",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Infoblox-SOC-Import-Indicators-TI",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-05-25T09:56:17.4897374Z",
+    "createdTime": "2026-05-25T09:55:28.7431109Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Filter_array_for_Object_GUID_Entity_(InsightID)": {
+          "inputs": {
+            "from": "@body('Parse_Entities_JSON')",
+            "where": "@equals(item()?['kind'], 'SecurityGroup')"
+          },
+          "runAfter": {
+            "Parse_Entities_JSON": [
+              "Succeeded"
+            ]
+          },
+          "type": "Query"
+        },
+        "For_each_InsightID": {
+          "actions": {
+            "For_each": {
+              "actions": {
+                "Send_IPs_to_Sentinel": {
+                  "inputs": {
+                    "authentication": {
+                      "audience": "[REDACTED_URL]",
+                      "clientId": "[REDACTED]",
+                      "secret": "[REDACTED]",
+                      "tenant": "@parameters('Tenant ID')",
+                      "type": "ActiveDirectoryOAuth"
+                    },
+                    "body": {
+                      "action": "alert",
+                      "additionalInformation": "Added via Infoblox SOC Insights",
+                      "description": "Infoblox - IP - @{items('For_each')?['InfobloxB1FeedName']}",
+                      "expirationDateTime": "@addDays(utcNow(), 14)",
+                      "externalId": "@{items('For_each')?['InfobloxInsightID']}",
+                      "indicatorProvider": "Infoblox SOC Insights",
+                      "lastReportedDateTime": "@items('For_each')?['LastSeen']",
+                      "networkIPv4": "@{items('For_each')?['ThreatIndicator']}",
+                      "tags": [
+                        "Feed: @{items('For_each')?['InfobloxB1FeedName']}",
+                        "FirstSeen: @{items('For_each')?['FirstSeen']}",
+                        "LastSeen: @{items('For_each')?['LastSeen']}",
+                        "Threat Confidence: @{items('For_each')?['ThreatConfidence']}",
+                        "Action: @{items('For_each')?['InfobloxB1PolicyAction']}",
+                        "Actor: @{items('For_each')?['ThreatActor']}",
+                        "Event Count: @{items('For_each')?['EventCount']}",
+                        "Threat Level: @{items('For_each')?['ThreatLevel']}",
+                        "IP"
+                      ],
+                      "targetProduct": "Azure Sentinel",
+                      "threatType": "WatchList",
+                      "tlpLevel": "white"
+                    },
+                    "method": "POST",
+                    "uri": "[REDACTED_URL]"
+                  },
+                  "type": "Http"
+                }
+              },
+              "foreach": "@body('Parse_IPs')?['value']",
+              "runAfter": {
+                "Parse_IPs": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach"
+            },
+            "For_each_Domain": {
+              "actions": {
+                "Send_Domains_to_Sentinel": {
+                  "inputs": {
+                    "authentication": {
+                      "audience": "[REDACTED_URL]",
+                      "clientId": "[REDACTED]",
+                      "secret": "[REDACTED]",
+                      "tenant": "@parameters('Tenant ID')",
+                      "type": "ActiveDirectoryOAuth"
+                    },
+                    "body": {
+                      "action": "alert",
+                      "additionalInformation": "Added via Infoblox SOC Insights",
+                      "description": "Infoblox - HOST - @{items('For_each_Domain')?['InfobloxB1FeedName']}",
+                      "domainName": "@{items('For_each_Domain')?['ThreatIndicator']}",
+                      "expirationDateTime": "@addDays(utcNow(), 14)",
+                      "externalId": "@{items('For_each_Domain')?['InfobloxInsightID']}",
+                      "indicatorProvider": "Infoblox SOC Insights",
+                      "lastReportedDateTime": "@items('For_each_Domain')?['LastSeen']",
+                      "tags": [
+                        "Feed: @{items('For_each_Domain')?['InfobloxB1FeedName']}",
+                        "FirstSeen: @{items('For_each_Domain')?['FirstSeen']}",
+                        "LastSeen: @{items('For_each_Domain')?['LastSeen']}",
+                        "Threat Confidence: @{items('For_each_Domain')?['ThreatConfidence']}",
+                        "Action: @{items('For_each_Domain')?['InfobloxB1PolicyAction']}",
+                        "Actor: @{items('For_each_Domain')?['ThreatActor']}",
+                        "Event Count: @{items('For_each_Domain')?['EventCount']}",
+                        "Threat Level: @{items('For_each_Domain')?['ThreatLevel']}",
+                        "HOST"
+                      ],
+                      "targetProduct": "Azure Sentinel",
+                      "threatType": "WatchList",
+                      "tlpLevel": "white"
+                    },
+                    "method": "POST",
+                    "uri": "[REDACTED_URL]"
+                  },
+                  "type": "Http"
+                }
+              },
+              "foreach": "@body('Parse_Domains')?['value']",
+              "runAfter": {
+                "Parse_Domains": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach"
+            },
+            "Get_Domains": {
+              "inputs": {
+                "body": {
+                  "query": "InfobloxInsightIndicators\n| where InfobloxInsightID == \"@{items('For_each_InsightID')?['properties']?['objectGuid']}\"\n| where isIP == false\n| summarize arg_max(TimeGenerated, *) by ThreatIndicator",
+                  "timerange": {
+                    "relativeTimeRange": "Last 7 days"
+                  },
+                  "timerangetype": "2"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuremonitorlogs-1']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/queryDataV2",
+                "queries": {
+                  "resourcegroups": "PLATFORM",
+                  "resourcename": "PLATFORM-LAB",
+                  "resourcetype": "Log Analytics Workspace",
+                  "subscriptions": "[REDACTED_GUID]"
+                }
+              },
+              "type": "ApiConnection"
+            },
+            "Get_IPs": {
+              "inputs": {
+                "body": {
+                  "query": "InfobloxInsightIndicators\n| where InfobloxInsightID == \"@{items('For_each_InsightID')?['properties']?['objectGuid']}\"\n| where isIP == true\n| summarize arg_max(TimeGenerated, *) by ThreatIndicator",
+                  "timerange": {
+                    "relativeTimeRange": "Last 7 days"
+                  },
+                  "timerangetype": "2"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuremonitorlogs-1']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/queryDataV2",
+                "queries": {
+                  "resourcegroups": "PLATFORM",
+                  "resourcename": "PLATFORM-LAB",
+                  "resourcetype": "Log Analytics Workspace",
+                  "subscriptions": "[REDACTED_GUID]"
+                }
+              },
+              "type": "ApiConnection"
+            },
+            "Parse_Domains": {
+              "inputs": {
+                "content": "@body('Get_Domains')",
+                "schema": {
+                  "properties": {
+                    "value": {
+                      "items": {
+                        "properties": {
+                          "Computer": {
+                            "type": "string"
+                          },
+                          "DestinationDnsDomain": {
+                            "type": "string"
+                          },
+                          "EventCount": {
+                            "type": "integer"
+                          },
+                          "FirstSeen": {
+                            "type": "string"
+                          },
+                          "InfobloxB1FeedName": {
+                            "type": "string"
+                          },
+                          "InfobloxB1PolicyAction": {
+                            "type": "string"
+                          },
+                          "InfobloxInsightID": {
+                            "type": "string"
+                          },
+                          "InfobloxInsightLogType": {
+                            "type": "string"
+                          },
+                          "LastSeen": {
+                            "type": "string"
+                          },
+                          "MG": {
+                            "type": "string"
+                          },
+                          "ManagementGroupName": {
+                            "type": "string"
+                          },
+                          "RawData": {
+                            "type": "string"
+                          },
+                          "SourceMACAddress": {
+                            "type": "string"
+                          },
+                          "SourceSystem": {
+                            "type": "string"
+                          },
+                          "TenantId": "[REDACTED]",
+                          "ThreatActor": {
+                            "type": "string"
+                          },
+                          "ThreatConfidence": {
+                            "type": "string"
+                          },
+                          "ThreatIndicator": {
+                            "type": "string"
+                          },
+                          "ThreatLevel": {
+                            "type": "string"
+                          },
+                          "TimeGenerated": {
+                            "type": "string"
+                          },
+                          "Type": {
+                            "type": "string"
+                          },
+                          "isIP": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "runAfter": {
+                "Get_Domains": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ParseJson"
+            },
+            "Parse_IPs": {
+              "inputs": {
+                "content": "@body('Get_IPs')",
+                "schema": {
+                  "properties": {
+                    "value": {
+                      "items": {
+                        "properties": {
+                          "Computer": {
+                            "type": "string"
+                          },
+                          "DestinationDnsDomain": {
+                            "type": "string"
+                          },
+                          "EventCount": {
+                            "type": "integer"
+                          },
+                          "FirstSeen": {
+                            "type": "string"
+                          },
+                          "InfobloxB1FeedName": {
+                            "type": "string"
+                          },
+                          "InfobloxB1PolicyAction": {
+                            "type": "string"
+                          },
+                          "InfobloxInsightID": {
+                            "type": "string"
+                          },
+                          "InfobloxInsightLogType": {
+                            "type": "string"
+                          },
+                          "LastSeen": {
+                            "type": "string"
+                          },
+                          "MG": {
+                            "type": "string"
+                          },
+                          "ManagementGroupName": {
+                            "type": "string"
+                          },
+                          "RawData": {
+                            "type": "string"
+                          },
+                          "SourceMACAddress": {
+                            "type": "string"
+                          },
+                          "SourceSystem": {
+                            "type": "string"
+                          },
+                          "TenantId": "[REDACTED]",
+                          "ThreatActor": {
+                            "type": "string"
+                          },
+                          "ThreatConfidence": {
+                            "type": "string"
+                          },
+                          "ThreatIndicator": {
+                            "type": "string"
+                          },
+                          "ThreatLevel": {
+                            "type": "string"
+                          },
+                          "TimeGenerated": {
+                            "type": "string"
+                          },
+                          "Type": {
+                            "type": "string"
+                          },
+                          "isIP": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "runAfter": {
+                "Get_IPs": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ParseJson"
+            }
+          },
+          "foreach": "@body('Filter_array_for_Object_GUID_Entity_(InsightID)')",
+          "runAfter": {
+            "Filter_array_for_Object_GUID_Entity_(InsightID)": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "Parse_Entities_JSON": {
+          "inputs": {
+            "content": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "schema": {
+              "items": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "properties": {
+                    "properties": {
+                      "friendlyName": {
+                        "type": "string"
+                      },
+                      "objectGuid": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "Client ID": "[REDACTED]",
+        "Entra ID Application Secret": "[REDACTED]",
+        "Tenant ID": "[REDACTED]"
+      },
+      "triggers": {
+        "Microsoft_Sentinel_incident": {
+          "inputs": {
+            "body": {
+              "callback_url": "@{listCallbackUrl()}"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel_1']['connectionId']"
+              }
+            },
+            "path": "/incident-creation"
+          },
+          "type": "ApiConnectionWebhook"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azuremonitorlogs-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/Azuremonitorlogs-Infoblox-TIDE-Lookup",
+            "connectionName": "Azuremonitorlogs-Infoblox-TIDE-Lookup",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuremonitorlogs"
+          },
+          "azuresentinel_1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/MicrosoftSentinel-Infoblox-SOC-Import-Indicators-TI",
+            "connectionName": "MicrosoftSentinel-Infoblox-SOC-Import-Indicators-TI",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/Azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584219039079989200"
+  },
+  "tags": {
+    "hidden-SentinelTemplateName": "Infoblox-SOC-Import-Indicators-TI",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

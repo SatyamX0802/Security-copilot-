@@ -1,0 +1,16 @@
+
+.env
+.env.*
+!.env.example
+node_modules/
+.venv/
+venv/
+__pycache__/
+*.pyc
+service-account*.json
+credentials.json
+*.pem
+*.key
+dist/
+build/
+.next/

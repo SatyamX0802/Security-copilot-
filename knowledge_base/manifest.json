@@ -1,0 +1,21 @@
+{
+  "sources": [
+    {
+      "path": "sources/mitre/enterprise-attack.json",
+      "type": "mitre_attack",
+      "collection": "common/mitre_attack",
+      "domains": ["common"],
+      "version": "20.1",
+      "approval_status": "approved",
+      "uri": "https://github.com/mitre-attack/attack-stix-data"
+    },
+    {
+      "path": "sources/playbooks",
+      "type": "playbook",
+      "collection": "common/shared_playbooks",
+      "domains": ["common"],
+      "version": "sanitized-export",
+      "approval_status": "deployed_not_approved"
+    }
+  ]
+}

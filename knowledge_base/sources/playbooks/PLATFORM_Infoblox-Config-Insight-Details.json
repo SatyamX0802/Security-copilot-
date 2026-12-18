@@ -1,0 +1,353 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Infoblox-Config-Insight-Details",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Infoblox-Config-Insight-Details",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-05-25T10:01:44.5243034Z",
+    "createdTime": "2026-05-25T10:01:08.72977Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Condition": {
+          "actions": {
+            "Parse_Config_Insight_Details_Response": {
+              "inputs": {
+                "content": "@body('GET_Config_Insight_Details')",
+                "schema": {
+                  "properties": {
+                    "result": {
+                      "properties": {
+                        "analyticInsightId": {
+                          "type": "string"
+                        },
+                        "feeds": {
+                          "items": {
+                            "properties": {
+                              "currentAction": {
+                                "type": "string"
+                              },
+                              "feedName": {
+                                "type": "string"
+                              },
+                              "id": {
+                                "type": "string"
+                              },
+                              "recommendedAction": {
+                                "type": "string"
+                              },
+                              "ruleName": {
+                                "type": "string"
+                              },
+                              "ruleType": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "ruleType",
+                              "ruleName",
+                              "feedName",
+                              "currentAction"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        "insightType": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "ParseJson"
+            },
+            "Send_Data_to_Sentinel": {
+              "inputs": {
+                "body": "@{body('Parse_Config_Insight_Details_Response')?['result']}",
+                "headers": {
+                  "Log-Type": "@variables('config_insight_details_table_name')"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azureloganalyticsdatacollector']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/api/logs"
+              },
+              "runAfter": {
+                "Parse_Config_Insight_Details_Response": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "else": {
+            "actions": {
+              "Terminate": {
+                "inputs": {
+                  "runError": {
+                    "code": "@{outputs('GET_Config_Insight_Details')['statusCode']}",
+                    "message": "There was an error fetching config insights details. Error: @{body('GET_Config_Insight_Details')}"
+                  },
+                  "runStatus": "Failed"
+                },
+                "type": "Terminate"
+              }
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@outputs('GET_Config_Insight_Details')['statusCode']",
+                  200
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "GET_Config_Insight_Details": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "GET_Config_Insight_Details": {
+          "inputs": {
+            "headers": {
+              "Authorization": "[REDACTED]"
+            },
+            "method": "GET",
+            "uri": "@variables('config_insight_details_url')"
+          },
+          "runAfter": {
+            "Initialize_Config_Insight_Details_Table_Name": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http"
+        },
+        "Initialize_Config_Insight_Details_Table_Name": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "config_insight_details_table_name",
+                "type": "string",
+                "value": "Infoblox_Config_Insight_Details"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Config_Insights_Details_URL": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Config_Insights_Details_URL": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "config_insight_details_url",
+                "type": "string",
+                "value": "@{parameters('InfobloxBaseUrl')}/api/v1/config-insights/analytics/@{body('Parse_Request_JSON')?['config_insight_id']}"
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_Request_JSON": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_Request_JSON": {
+          "inputs": {
+            "content": "@triggerBody()",
+            "schema": {
+              "properties": {
+                "config_insight_id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "InfobloxAPIKey": "[REDACTED]",
+        "InfobloxBaseUrl": {
+          "defaultValue": "[REDACTED_URL]",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "inputs": {
+            "method": "POST"
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azureloganalyticsdatacollector": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/Azureloganalyticsdatacollector-Infoblox-TIDE-Lookup",
+            "connectionName": "Azureloganalyticsdatacollector-Infoblox-TIDE-Lookup",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azureloganalyticsdatacollector"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584219035809914988"
+  },
+  "tags": {
+    "hidden-SentinelTemplateName": "Infoblox-Config-Insight-Details",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

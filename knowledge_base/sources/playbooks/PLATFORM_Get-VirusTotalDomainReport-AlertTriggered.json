@@ -1,0 +1,345 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get-VirusTotalDomainReport-AlertTriggered",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Get-VirusTotalDomainReport-AlertTriggered",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-02-11T15:06:57.9970774Z",
+    "createdTime": "2025-02-11T15:06:57.9985326Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Alert_-_Get_incident": {
+          "inputs": {
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "get",
+            "path": "/Incidents/subscriptions/@{encodeURIComponent(triggerBody()?['WorkspaceSubscriptionId'])}/resourceGroups/@{encodeURIComponent(triggerBody()?['WorkspaceResourceGroup'])}/workspaces/@{encodeURIComponent(triggerBody()?['WorkspaceId'])}/alerts/@{encodeURIComponent(triggerBody()?['SystemAlertId'])}"
+          },
+          "type": "ApiConnection"
+        },
+        "Entities_-_Get_URLs": {
+          "inputs": {
+            "body": "@triggerBody()?['Entities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/url"
+          },
+          "runAfter": {
+            "Alert_-_Get_incident": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "For_each": {
+          "actions": {
+            "Condition": {
+              "actions": {
+                "Add_comment_to_incident_(V3)": {
+                  "inputs": {
+                    "body": {
+                      "incidentArmId": "@body('Alert_-_Get_incident')?['id']",
+                      "message": "<p>Virus Total File Report found for @{items('For_each')?['Url']}<br>\nReputation is: @{body('Get_Domain_report')?['data']?['attributes']?['reputation']}which indicates likely harmless<br>\nQuery: VTURLReport_CL | where id_s == \"@{items('For_each')?['Url']}\"</p>"
+                    },
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/Incidents/Comment"
+                  },
+                  "runAfter": {
+                    "Send_Data": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "ApiConnection"
+                },
+                "Send_Data": {
+                  "inputs": {
+                    "body": "@{body('Get_Domain_report')?['data']}",
+                    "headers": {
+                      "Log-Type": "VTDomainReport",
+                      "time-generated-field": "@{utcNow()}"
+                    },
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['azureloganalyticsdatacollector']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/api/logs"
+                  },
+                  "type": "ApiConnection"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Add_comment_to_incident_(V3)_2": {
+                    "inputs": {
+                      "body": {
+                        "incidentArmId": "@body('Alert_-_Get_incident')?['id']",
+                        "message": "<p>Virus Total File Report found for @{items('For_each')?['Url']}<br>\nReputation is: @{body('Get_Domain_report')?['data']?['attributes']?['reputation']}which indicates likely malicous<br>\nQuery: VTURLReport_CL | where id_s == \"@{items('For_each')?['Url']}\"</p>"
+                      },
+                      "host": {
+                        "connection": {
+                          "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                        }
+                      },
+                      "method": "post",
+                      "path": "/Incidents/Comment"
+                    },
+                    "runAfter": {
+                      "Send_Data_2": [
+                        "Succeeded"
+                      ]
+                    },
+                    "type": "ApiConnection"
+                  },
+                  "Send_Data_2": {
+                    "inputs": {
+                      "body": "@{body('Get_Domain_report')?['data']}",
+                      "headers": {
+                        "Log-Type": "VTDomainReport",
+                        "time-generated-field": "@{utcNow()}"
+                      },
+                      "host": {
+                        "connection": {
+                          "name": "@parameters('$connections')['azureloganalyticsdatacollector']['connectionId']"
+                        }
+                      },
+                      "method": "post",
+                      "path": "/api/logs"
+                    },
+                    "type": "ApiConnection"
+                  }
+                }
+              },
+              "expression": {
+                "or": [
+                  {
+                    "greaterOrEquals": [
+                      "@body('Get_Domain_report')?['data']?['attributes']?['reputation']",
+                      0
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "Get_Domain_report": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If"
+            },
+            "Get_Domain_report": {
+              "inputs": {
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['virustotal']['connectionId']"
+                  }
+                },
+                "method": "get",
+                "path": "/api/v3/domains/@{encodeURIComponent(split(items('For_each')?['Url'], '/')[2])}"
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "foreach": "@body('Entities_-_Get_URLs')?['URLs']",
+          "runAfter": {
+            "Entities_-_Get_URLs": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "type": "Object"
+        }
+      },
+      "triggers": {
+        "Microsoft_Sentinel_alert": {
+          "inputs": {
+            "body": {
+              "callback_url": "@{listCallbackUrl()}"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "path": "/subscribe"
+          },
+          "type": "ApiConnectionWebhook"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azureloganalyticsdatacollector": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azureloganalyticsdatacollector-Get-VirusTotalDomainReport-AlertTriggered",
+            "connectionName": "azureloganalyticsdatacollector-Get-VirusTotalDomainReport-AlertTriggered",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azureloganalyticsdatacollector"
+          },
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Get-VirusTotalDomainReport-AlertTriggered",
+            "connectionName": "azuresentinel-Get-VirusTotalDomainReport-AlertTriggered",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          },
+          "virustotal": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/virustotal-Get-VirusTotalDomainReport-AlertTriggered",
+            "connectionName": "virustotal-Get-VirusTotalDomainReport-AlertTriggered",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/virustotal"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584623204675076985"
+  },
+  "tags": {
+    "LogicAppsCategory": "security",
+    "hidden-SentinelTemplateName": "Get-VirusTotalDomainReport_alert",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

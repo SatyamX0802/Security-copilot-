@@ -1,0 +1,529 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/STAT-Coordinator",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "STAT-Coordinator",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-12-02T05:51:02.0607571Z",
+    "createdTime": "2025-10-31T03:15:56.9128074Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Switch": {
+          "cases": {
+            "Case_-_Base_Module": {
+              "actions": {
+                "Base-Module": {
+                  "inputs": {
+                    "body": {
+                      "AddAccountComment": "@coalesce(triggerBody()?['AddAccountComments'], true)",
+                      "AddIPComment": "@coalesce(triggerBody()?['AddIPComments'], true)",
+                      "EnrichIPsWithGeoData": "@coalesce(triggerBody()?['EnrichIPsWithGeoData'], true)",
+                      "Entities": "@triggerBody()?['Entities']",
+                      "IncidentARMId": "@triggerBody()?['IncidentARMId']",
+                      "WorkspaceId": "[REDACTED]"
+                    },
+                    "host": {
+                      "triggerName": "enrich",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Base-Module"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                },
+                "Response_-_Base": {
+                  "inputs": {
+                    "body": "@body('Base-Module')",
+                    "statusCode": "@outputs('Base-Module')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Base-Module": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                }
+              },
+              "case": "base"
+            },
+            "Case_-_KQL": {
+              "actions": {
+                "Response_-_KQL": {
+                  "inputs": {
+                    "body": "@body('Run-KQLQuery')",
+                    "statusCode": "@outputs('Run-KQLQuery')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Run-KQLQuery": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                },
+                "Run-KQLQuery": {
+                  "inputs": {
+                    "body": {
+                      "AddIncidentComments": "@coalesce(triggerBody()?['AddIncidentComments'], true)",
+                      "AddIncidentTask": "@coalesce(triggerBody()?['AddIncidentTask'], false)",
+                      "Entities": "@triggerBody()?['BaseModuleBody']",
+                      "IncidentTaskInstructions": "@{triggerBody()?['IncidentTaskInstructions']}",
+                      "KQLQuery": "@triggerBody()?['KQLQuery']",
+                      "LookbackInDays": "@triggerBody()?['LookbackInDays']",
+                      "QueryDescription": "@{triggerBody()?['QueryDescription']}",
+                      "RunQueryAgainst": "@triggerBody()?['RunQueryAgainst']"
+                    },
+                    "host": {
+                      "triggerName": "triage",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Run-KQLQuery"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                }
+              },
+              "case": "kql"
+            },
+            "Case_-_Related_Alerts": {
+              "actions": {
+                "Get-RelatedAlerts": {
+                  "inputs": {
+                    "body": {
+                      "AddIncidentComments": "@coalesce(triggerBody()?['AddIncidentComments'], true)",
+                      "AddIncidentTask": "@coalesce(triggerBody()?['AddIncidentTask'], false)",
+                      "AlertKQLFilter": "@{triggerBody()?['AlertKQLFilter']}",
+                      "CheckAccountEntityMatches": "@coalesce(triggerBody()?['CheckAccounts'], true)",
+                      "CheckHostEntityMatches": "@coalesce(triggerBody()?['CheckHosts'], true)",
+                      "CheckIPEntityMatches": "@coalesce(triggerBody()?['CheckIPs'], true)",
+                      "Entities": "@triggerBody()?['BaseModuleBody']",
+                      "IncidentTaskInstructions": "@{triggerBody()?['IncidentTaskInstructions']}",
+                      "LookbackInDays": "@triggerBody()?['LookbackInDays']"
+                    },
+                    "host": {
+                      "triggerName": "triage",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get-RelatedAlerts"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                },
+                "Response_-_RelatedAlerts": {
+                  "inputs": {
+                    "body": "@body('Get-RelatedAlerts')",
+                    "statusCode": "@outputs('Get-RelatedAlerts')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Get-RelatedAlerts": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                }
+              },
+              "case": "relatedalerts"
+            },
+            "Case_-_Run_Playbook": {
+              "actions": {
+                "Response_-_Run-Playbook": {
+                  "inputs": {
+                    "body": "@body('Run-Playbook')",
+                    "statusCode": "@outputs('Run-Playbook')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Run-Playbook": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                },
+                "Run-Playbook": {
+                  "inputs": {
+                    "body": {
+                      "AddIncidentComments": "@coalesce(triggerBody()?['AddIncidentComments'], true)",
+                      "Entities": "@triggerBody()?['BaseModuleBody']",
+                      "LogicAppResourceId": "@{triggerBody()?['LogicAppResourceId']}",
+                      "PlaybookName": "@{triggerBody()?['PlaybookName']}",
+                      "TenantId": "[REDACTED]"
+                    },
+                    "host": {
+                      "triggerName": "triage",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Run-Playbook"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                }
+              },
+              "case": "runplaybook"
+            },
+            "Case_-_Scoring": {
+              "actions": {
+                "Calculate-RiskScore": {
+                  "inputs": {
+                    "body": {
+                      "AddIncidentComments": "@coalesce(triggerBody()?['AddIncidentComments'], true)",
+                      "BaseModuleBody": "@triggerBody()?['BaseModuleBody']",
+                      "ScoringData": "@triggerBody()?['ScoringData']"
+                    },
+                    "host": {
+                      "triggerName": "calculatescore",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Calculate-RiskScore"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                },
+                "Response_-_Calculate-RiskScore": {
+                  "inputs": {
+                    "body": "@body('Calculate-RiskScore')",
+                    "statusCode": "@outputs('Calculate-RiskScore')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Calculate-RiskScore": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                }
+              },
+              "case": "scoring"
+            },
+            "Case_-_Threat_Intel": {
+              "actions": {
+                "Get-ThreatIntel": {
+                  "inputs": {
+                    "body": {
+                      "AddIncidentComments": "@coalesce(triggerBody()?['AddIncidentComments'], true)",
+                      "AddIncidentTask": "@coalesce(triggerBody()?['AddIncidentTask'], false)",
+                      "CheckDomains": "@coalesce(triggerBody()?['CheckDomains'], true)",
+                      "CheckFileHashes": "@coalesce(triggerBody()?['CheckFileHashes'], true)",
+                      "CheckIPs": "@coalesce(triggerBody()?['CheckIPs'], true)",
+                      "CheckURLs": "@coalesce(triggerBody()?['CheckURLs'], true)",
+                      "Entities": "@triggerBody()?['BaseModuleBody']",
+                      "IncidentTaskInstructions": "@{triggerBody()?['IncidentTaskInstructions']}",
+                      "LookbackInDays": "@triggerBody()?['LookbackInDays']"
+                    },
+                    "host": {
+                      "triggerName": "triage",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get-ThreatIntel"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                },
+                "Response_-_ThreatIntel": {
+                  "inputs": {
+                    "body": "@body('Get-ThreatIntel')",
+                    "statusCode": "@outputs('Get-ThreatIntel')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Get-ThreatIntel": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                }
+              },
+              "case": "threatintel"
+            },
+            "Case_-_Vulnerabilities": {
+              "actions": {
+                "Get_Vulnerabilities": {
+                  "inputs": {
+                    "body": {
+                      "AddIncidentComments": "@coalesce(triggerBody()?['AddIncidentComments'], true)",
+                      "AddIncidentTask": "@coalesce(triggerBody()?['AddIncidentTask'], false)",
+                      "CheckHostEntityMatches": "@coalesce(triggerBody()?['CheckHosts'], true)",
+                      "CheckIPEntityMatches": "@coalesce(triggerBody()?['CheckIPs'], true)",
+                      "Entities": "@triggerBody()?['BaseModuleBody']",
+                      "IncidentTaskInstructions": "@{triggerBody()?['IncidentTaskInstructions']}",
+                      "LookbackInDays": "@triggerBody()?['LookbackInDays']"
+                    },
+                    "host": {
+                      "triggerName": "triage",
+                      "workflow": {
+                        "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get_Vulnerabilities"
+                      }
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
+                  },
+                  "runAfter": {},
+                  "type": "Workflow"
+                },
+                "Response_-_Vulnerabilties": {
+                  "inputs": {
+                    "body": "@body('Get_Vulnerabilities')",
+                    "statusCode": "@outputs('Get_Vulnerabilities')['statusCode']"
+                  },
+                  "kind": "Http",
+                  "runAfter": {
+                    "Get_Vulnerabilities": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "Response"
+                }
+              },
+              "case": "vulnerabilities"
+            }
+          },
+          "default": {
+            "actions": {
+              "Response_-_Invalid_Module": {
+                "inputs": {
+                  "body": {
+                    "Error": "STAT Module not found in the coordinator.  Either the module is invalid or the coordinator needs to be updated."
+                  },
+                  "statusCode": 400
+                },
+                "kind": "Http",
+                "runAfter": {},
+                "type": "Response"
+              }
+            }
+          },
+          "expression": "@triggerOutputs()['relativePathParameters']['funcname']",
+          "runAfter": {},
+          "type": "Switch"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "CoordinatorModule",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.5.5",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "inputs": {
+            "method": "POST",
+            "relativePath": "/func/{funcname}",
+            "schema": {
+              "properties": {
+                "AddIncidentComments": {
+                  "type": "boolean"
+                },
+                "AddIncidentTask": {
+                  "type": "boolean"
+                },
+                "BaseModuleBody": {
+                  "description": "Body of Base Module",
+                  "type": "string"
+                },
+                "EnrichIPsWithGeoData": {
+                  "type": "boolean"
+                },
+                "Entities": {
+                  "description": "Click here and select the Entities object from the Dynamic content menu",
+                  "type": "string"
+                },
+                "IncidentARMId": {
+                  "description": "Click here and select the Incident ARM ID object from the Dynamic content menu",
+                  "type": "string"
+                },
+                "WorkspaceId": "[REDACTED]"
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {}
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584369522234267326"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

@@ -1,0 +1,5 @@
+knowledge_base
+tests
+**/__pycache__
+.env
+*.pyc

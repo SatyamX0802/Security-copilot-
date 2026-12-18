@@ -1,0 +1,728 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Infoblox-TIDE-Lookup",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Infoblox-TIDE-Lookup",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-05-25T10:04:51.0214856Z",
+    "createdTime": "2026-05-25T10:04:51.0259241Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Condition_To_Check_If_All_Parameters_Are_Available": {
+          "actions": {
+            "Condition_To_Check_If_IOCs_Of_Provided_Type_and_Target_Are_Not_Available": {
+              "actions": {
+                "Condition_To_Check_Threat_Data_Fetched_Successfully": {
+                  "actions": {
+                    "Condition_To_Check_If_Threat_Data_Available_Using_API": {
+                      "actions": {
+                        "For_Each_Threat": {
+                          "actions": {
+                            "Condition_To_Check_If_Threat_Data_Is_Available": {
+                              "actions": {
+                                "Send_Data_To_Log_Table": {
+                                  "inputs": {
+                                    "body": "@{items('For_Each_Threat')}",
+                                    "headers": {
+                                      "Log-Type": "tide_lookup_data"
+                                    },
+                                    "host": {
+                                      "connection": {
+                                        "name": "@parameters('$connections')['azureloganalyticsdatacollector']['connectionId']"
+                                      }
+                                    },
+                                    "method": "post",
+                                    "path": "/api/logs"
+                                  },
+                                  "type": "ApiConnection"
+                                }
+                              },
+                              "expression": {
+                                "and": [
+                                  {
+                                    "not": {
+                                      "equals": [
+                                        "@length(items('For_Each_Threat'))",
+                                        0
+                                      ]
+                                    }
+                                  }
+                                ]
+                              },
+                              "type": "If"
+                            }
+                          },
+                          "foreach": "@variables('threat_data')",
+                          "runAfter": {
+                            "Set_Threat_Data": [
+                              "Succeeded"
+                            ]
+                          },
+                          "runtimeConfiguration": {
+                            "concurrency": {
+                              "repetitions": 50
+                            }
+                          },
+                          "type": "Foreach"
+                        },
+                        "Response_For_Successfully_Ingesting_Data": {
+                          "inputs": {
+                            "body": {
+                              "message": "Successfully Ingested The TIDE Lookup Data For @{body('Parse_JSON_For_Query_Parameters')?['type']}-@{body('Parse_JSON_For_Query_Parameters')?['target']}",
+                              "status": "success"
+                            },
+                            "statusCode": 200
+                          },
+                          "kind": "Http",
+                          "runAfter": {
+                            "For_Each_Threat": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "Response"
+                        },
+                        "Set_Threat_Data": {
+                          "inputs": {
+                            "name": "threat_data",
+                            "value": "@chunk(body('Parse_JSON_For_Threat_Data')?['threat'],1000)"
+                          },
+                          "type": "SetVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Response_To_Indicate_Success_If_No_Data_Found_For_Target": {
+                            "inputs": {
+                              "body": {
+                                "message": "No Data Found For @{body('Parse_JSON_For_Query_Parameters')?['type']}-@{body('Parse_JSON_For_Query_Parameters')?['target']}",
+                                "status": "success"
+                              },
+                              "statusCode": 200
+                            },
+                            "kind": "Http",
+                            "type": "Response"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "not": {
+                              "equals": [
+                                "@body('Parse_JSON_For_Threat_Data')?['record_count']",
+                                0
+                              ]
+                            }
+                          }
+                        ]
+                      },
+                      "runAfter": {
+                        "Parse_JSON_For_Threat_Data": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If"
+                    },
+                    "Parse_JSON_For_Threat_Data": {
+                      "inputs": {
+                        "content": "@body('HTTP_Request_To_Fetch_Threat_Data')",
+                        "schema": {
+                          "properties": {
+                            "record_count": {
+                              "type": "integer"
+                            },
+                            "threat": {
+                              "items": {
+                                "properties": {
+                                  "batch_id": {
+                                    "type": "string"
+                                  },
+                                  "class": {
+                                    "type": "string"
+                                  },
+                                  "confidence": {
+                                    "type": "integer"
+                                  },
+                                  "confidence_score": {
+                                    "type": "number"
+                                  },
+                                  "confidence_score_rating": {
+                                    "type": "string"
+                                  },
+                                  "confidence_score_vector": {
+                                    "type": "string"
+                                  },
+                                  "detected": {
+                                    "type": "string"
+                                  },
+                                  "dga": {
+                                    "type": [
+                                      "string",
+                                      "boolean"
+                                    ]
+                                  },
+                                  "domain": {
+                                    "type": "string"
+                                  },
+                                  "email": {
+                                    "type": "string"
+                                  },
+                                  "expiration": {
+                                    "type": "string"
+                                  },
+                                  "extended": {
+                                    "properties": {
+                                      "attack_chain": {
+                                        "type": "string"
+                                      },
+                                      "cyberint_guid": {
+                                        "type": "string"
+                                      },
+                                      "notes": {
+                                        "type": "string"
+                                      },
+                                      "protocol": {
+                                        "type": "string"
+                                      },
+                                      "references": {
+                                        "type": "string"
+                                      },
+                                      "sample_sha256": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "type": "object"
+                                  },
+                                  "hash": {
+                                    "type": "string"
+                                  },
+                                  "hash_type": {
+                                    "type": "string"
+                                  },
+                                  "host": {
+                                    "type": "string"
+                                  },
+                                  "id": {
+                                    "type": "string"
+                                  },
+                                  "imported": {
+                                    "type": "string"
+                                  },
+                                  "ip": {
+                                    "type": "string"
+                                  },
+                                  "profile": {
+                                    "type": "string"
+                                  },
+                                  "property": {
+                                    "type": "string"
+                                  },
+                                  "received": {
+                                    "type": "string"
+                                  },
+                                  "risk_score": {
+                                    "type": "number"
+                                  },
+                                  "risk_score_rating": {
+                                    "type": "string"
+                                  },
+                                  "risk_score_vector": {
+                                    "type": "string"
+                                  },
+                                  "threat_level": {
+                                    "type": "integer"
+                                  },
+                                  "threat_score": {
+                                    "type": "number"
+                                  },
+                                  "threat_score_rating": {
+                                    "type": "string"
+                                  },
+                                  "threat_score_vector": {
+                                    "type": "string"
+                                  },
+                                  "tld": {
+                                    "type": "string"
+                                  },
+                                  "type": {
+                                    "type": "string"
+                                  },
+                                  "up": {
+                                    "type": [
+                                      "string",
+                                      "boolean"
+                                    ]
+                                  },
+                                  "url": {
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "type"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "type": "object"
+                        }
+                      },
+                      "type": "ParseJson"
+                    }
+                  },
+                  "else": {
+                    "actions": {
+                      "Response_To_Indicate_Failure_While_Fetching_Threat_Data": {
+                        "inputs": {
+                          "body": {
+                            "message": "Error Occurred While Fetching Threat Data With Status Code:@{outputs('HTTP_Request_To_Fetch_Threat_Data')['statusCode']}",
+                            "status": "failure"
+                          },
+                          "statusCode": "@outputs('HTTP_Request_To_Fetch_Threat_Data')['statusCode']"
+                        },
+                        "kind": "Http",
+                        "type": "Response"
+                      },
+                      "Terminate_Due_To_Error_While_Fetching_Threat_Data": {
+                        "inputs": {
+                          "runError": {
+                            "code": "@{outputs('HTTP_Request_To_Fetch_Threat_Data')['statusCode']}",
+                            "message": "Error Occurred While Fetching Threat Data With Status Code: @{outputs('HTTP_Request_To_Fetch_Threat_Data')['statusCode']}\nError: @{body('HTTP_Request_To_Fetch_Threat_Data')}"
+                          },
+                          "runStatus": "Failed"
+                        },
+                        "runAfter": {
+                          "Response_To_Indicate_Failure_While_Fetching_Threat_Data": [
+                            "Succeeded",
+                            "Skipped"
+                          ]
+                        },
+                        "type": "Terminate"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "equals": [
+                          "@outputs('HTTP_Request_To_Fetch_Threat_Data')['statusCode']",
+                          200
+                        ]
+                      }
+                    ]
+                  },
+                  "runAfter": {
+                    "HTTP_Request_To_Fetch_Threat_Data": [
+                      "Succeeded",
+                      "TimedOut",
+                      "Failed"
+                    ]
+                  },
+                  "type": "If"
+                },
+                "HTTP_Request_To_Fetch_Threat_Data": {
+                  "inputs": {
+                    "headers": {
+                      "Authorization": "[REDACTED]"
+                    },
+                    "method": "GET",
+                    "queries": {
+                      "@{body('Parse_JSON_For_Query_Parameters')?['type']}": "@{body('Parse_JSON_For_Query_Parameters')?['target']}",
+                      "fields": "@variables('fields')",
+                      "rlimit": "@{variables('rlimit')}",
+                      "type": "@{body('Parse_JSON_For_Query_Parameters')?['type']}"
+                    },
+                    "uri": "@{variables('base_url')}/tide/api/data/threats"
+                  },
+                  "type": "Http"
+                }
+              },
+              "else": {
+                "actions": {
+                  "Response_To_Indicate_Success_If_Threat_Data_Available_In_Log_Table": {
+                    "inputs": {
+                      "body": {
+                        "message": "Data already available of TIDE Lookup for @{body('Parse_JSON_For_Query_Parameters')?['type']}-@{body('Parse_JSON_For_Query_Parameters')?['target']}",
+                        "status": "success"
+                      },
+                      "statusCode": 200
+                    },
+                    "kind": "Http",
+                    "type": "Response"
+                  }
+                }
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@variables('response_count')",
+                      0
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "Set_Response_Count": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If"
+            },
+            "Run_Query_For_Caching_Mechanism": {
+              "inputs": {
+                "body": "let dummyschema = datatable(TimeGenerated:datetime, @{body('Parse_JSON_For_Query_Parameters')?['type']}_s:string, type_s:string, Count:int)[];\nunion isfuzzy=true  dummyschema,\ntide_lookup_data_CL\n| where type_s =~ \"@{body('Parse_JSON_For_Query_Parameters')?['type']}\" and @{body('Parse_JSON_For_Query_Parameters')?['type']}_s == \"@{body('Parse_JSON_For_Query_Parameters')?['target']}\"\n| count ",
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuremonitorlogs']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/queryData",
+                "queries": {
+                  "resourcegroups": "PLATFORM",
+                  "resourcename": "PLATFORM-LAB",
+                  "resourcetype": "Log Analytics Workspace",
+                  "subscriptions": "[REDACTED_GUID]",
+                  "timerange": "Last 24 hours"
+                }
+              },
+              "type": "ApiConnection"
+            },
+            "Set_Response_Count": {
+              "inputs": {
+                "name": "response_count",
+                "value": "@body('Run_Query_For_Caching_Mechanism')?['value']?[0]?['Count']"
+              },
+              "runAfter": {
+                "Run_Query_For_Caching_Mechanism": [
+                  "Succeeded"
+                ]
+              },
+              "type": "SetVariable"
+            }
+          },
+          "else": {
+            "actions": {
+              "Response_To_Indicate_Failure_Due_To_Absence_Of_Parameters": {
+                "inputs": {
+                  "body": {
+                    "message": "Target Type or Target Parameter Not Found.",
+                    "status": "failure"
+                  },
+                  "statusCode": 400
+                },
+                "kind": "Http",
+                "type": "Response"
+              },
+              "Terminate_Due_To_Required_Query_Parameters_Not_Found": {
+                "inputs": {
+                  "runError": {
+                    "code": "400",
+                    "message": "Target Type or Target Parameter Not Found."
+                  },
+                  "runStatus": "Failed"
+                },
+                "runAfter": {
+                  "Response_To_Indicate_Failure_Due_To_Absence_Of_Parameters": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "Terminate"
+              }
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@empty(body('Parse_JSON_For_Query_Parameters')?['type'])",
+                  "@false"
+                ]
+              },
+              {
+                "equals": [
+                  "@empty(body('Parse_JSON_For_Query_Parameters')?['target'])",
+                  "@false"
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Response_Count": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Initialize_Base_URL": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "base_url",
+                "type": "string",
+                "value": "@parameters('BaseUrl')"
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_JSON_For_Query_Parameters": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Fields": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "fields",
+                "type": "string",
+                "value": "id,type,ip,url,tld,email,hash,hash_type,host,domain,profile,property,class,threat_level,confidence,detected,received,imported,expiration,dga,up,extended"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Base_URL": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Response_Count": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "response_count",
+                "type": "integer"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Threat_Data": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Rlimit": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "rlimit",
+                "type": "integer",
+                "value": 90000
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Fields": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Threat_Data": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "threat_data",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Rlimit": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_JSON_For_Query_Parameters": {
+          "inputs": {
+            "content": "@triggerBody()",
+            "schema": {
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "ParseJson"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "type": "Object"
+        },
+        "API Key": "[REDACTED]",
+        "BaseUrl": {
+          "defaultValue": "[REDACTED_URL]",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "manual": {
+          "inputs": {
+            "method": "POST"
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azureloganalyticsdatacollector": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/Azureloganalyticsdatacollector-Infoblox-TIDE-Lookup",
+            "connectionName": "Azureloganalyticsdatacollector-Infoblox-TIDE-Lookup",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/Azureloganalyticsdatacollector"
+          },
+          "azuremonitorlogs": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/Azuremonitorlogs-Infoblox-TIDE-Lookup",
+            "connectionName": "Azuremonitorlogs-Infoblox-TIDE-Lookup",
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/Azuremonitorlogs"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584219033944748090"
+  },
+  "tags": {
+    "hidden-SentinelTemplateName": "Infoblox-TIDE-Lookup",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

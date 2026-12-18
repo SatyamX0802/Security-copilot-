@@ -1,0 +1,1164 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get-ThreatIntel",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Get-ThreatIntel",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-10-31T06:47:48.9895223Z",
+    "createdTime": "2025-10-31T04:02:45.9247332Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Add_Comment": {
+          "actions": {
+            "Add_comment_to_incident_(V3)": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@body('Parse_JSON')?['IncidentARMId']",
+                  "message": "<p>A total of @{length(outputs('Compose_-_DetailedResults'))} matching TI indicators were found.<br>\n<br>\n@{body('Create_HTML_table')}<br>\n@{if(equals(body('Parse_JSON')?['ModuleVersions']?['TIModule'], null), '', if(not(equals(body('Parse_JSON')?['ModuleVersions']?['TIModule'], parameters('PlaybookVersion'))), concat('<br>Sentinel Triage AssistanT - Threat Intel Update Available: Installed Version: ', parameters('PlaybookVersion'), ', Available Version: ', body('Parse_JSON')?['ModuleVersions']?['TIModule']), ''))}</p>"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel-1']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/Incidents/Comment"
+              },
+              "runAfter": {
+                "Create_HTML_table": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            },
+            "Create_HTML_table": {
+              "inputs": {
+                "format": "HTML",
+                "from": "@outputs('Compose_-_DetailedResults')"
+              },
+              "type": "Table"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['AddIncidentComments']",
+                  true
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Compose_-_DetailedResults": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Add_Task": {
+          "actions": {
+            "HTTP_-_Add_Task": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "body": {
+                  "properties": {
+                    "description": "@{take(triggerBody()?['IncidentTaskInstructions'],3000)}",
+                    "status": "New",
+                    "title": "Review Threat Intellignece Matches"
+                  }
+                },
+                "method": "PUT",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['IncidentARMId']}/tasks/@{guid()}?api-version=2022-12-01-preview"
+              },
+              "type": "Http"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['AddIncidentTask']",
+                  true
+                ]
+              },
+              {
+                "equals": [
+                  "@greater(add(add(length(coalesce(body('Select_-_Domain'), variables('emptyArray'))),length(coalesce(body('Select_-_File_Hash'), variables('emptyArray')))),add(length(coalesce(body('Select_-_IP'), variables('emptyArray'))),length(coalesce(body('Select_-_URL'), variables('emptyArray'))))),0)",
+                  true
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Compose_-_DetailedResults": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Compose_-_DetailedResults": {
+          "inputs": "@union(coalesce(body('Select_-_File_Hash'),variables('emptyArray')),coalesce(body('Select_-_IP'),variables('emptyArray')),coalesce(body('Select_-_URL'),variables('emptyArray')),coalesce(body('Select_-_Domain'),variables('emptyArray')))",
+          "runAfter": {
+            "Condition_-_Domain": [
+              "Succeeded"
+            ],
+            "Condition_-_File_Hash": [
+              "Succeeded"
+            ],
+            "Condition_-_IP": [
+              "Succeeded"
+            ],
+            "Condition_-_URL": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Condition_-_Domain": {
+          "actions": {
+            "Compose_-_Domain": {
+              "inputs": "let domains = '@{replace(string(body('Parse_JSON')?['Domains']), '''', '\\''')}';\nlet domainEntities = datatable(temp:string)['']\n| extend Entities = parse_json(domains)\n| mv-expand todynamic(Entities)\n| project DomainName = tolower(tostring(Entities.RawEntity.domainName));\ndomainEntities\n| join kind=inner (ThreatIntelligenceIndicator\n| where isnotempty(DomainName)\n| summarize arg_max(TimeGenerated, *) by IndicatorId\n| where Active == true\n| extend DomainName = tolower(DomainName)) on DomainName\n| project TIData=DomainName, SourceSystem, Description, ThreatType, ConfidenceScore, IndicatorId",
+              "type": "Compose"
+            },
+            "HTTP_-_Domain": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "body": {
+                  "query": "@{outputs('Compose_-_Domain')}",
+                  "timespan": "P@{variables('Lookback')}D"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['WorkspaceId']}/query"
+              },
+              "runAfter": {
+                "Compose_-_Domain": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Response_-_Domain_API_Failure": {
+              "inputs": {
+                "body": {
+                  "Error": "@{parameters('PlaybookInternalName')} failed to execute with status @{outputs('HTTP_-_Domain')['statusCode']}",
+                  "PlaybookName": "@{workflow()?['name']}",
+                  "PlaybookResourceId": "@{workflow()?['id']}",
+                  "PlaybookRunId": "@{workflow()?['run']?['name']}",
+                  "PlaybookVersion": "@parameters('PlaybookVersion')",
+                  "SourceError": "@body('HTTP_-_Domain')"
+                },
+                "statusCode": "@outputs('HTTP_-_Domain')['statusCode']"
+              },
+              "kind": "Http",
+              "runAfter": {
+                "HTTP_-_Domain": [
+                  "Failed"
+                ]
+              },
+              "type": "Response"
+            },
+            "Select_-_Domain": {
+              "inputs": {
+                "from": "@body('HTTP_-_Domain')['tables'][0]['rows']",
+                "select": {
+                  "@{body('HTTP_-_Domain')['tables'][0]['columns']?[0]?['name']}": "@item()?[0]",
+                  "@{body('HTTP_-_Domain')['tables'][0]['columns']?[1]?['name']}": "@item()?[1]",
+                  "@{body('HTTP_-_Domain')['tables'][0]['columns']?[2]?['name']}": "@item()?[2]",
+                  "@{body('HTTP_-_Domain')['tables'][0]['columns']?[3]?['name']}": "@item()?[3]",
+                  "@{body('HTTP_-_Domain')['tables'][0]['columns']?[4]?['name']}": "@item()?[4]",
+                  "@{body('HTTP_-_Domain')['tables'][0]['columns']?[5]?['name']}": "@item()?[5]",
+                  "TIType": "Domain"
+                }
+              },
+              "runAfter": {
+                "HTTP_-_Domain": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['CheckDomains']",
+                  true
+                ]
+              },
+              {
+                "greater": [
+                  "@length(body('Parse_JSON')?['Domains'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "emptyArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Condition_-_File_Hash": {
+          "actions": {
+            "For_each": {
+              "actions": {
+                "Compose_-_File_Hash": {
+                  "inputs": "let hashes = '@{item()?['RawEntity']?['hashValue']}';\nlet hashEntities = datatable(temp:string)['']\n| extend Entities = parse_json(hashes)\n| mv-expand todynamic(Entities)\n| project FileHashValue = tolower(tostring(Entities.RawEntity.hashValue)), Algorithm = tostring(Entities.RawEntity.algorithm);\nhashEntities\n| join kind=inner (ThreatIntelligenceIndicator\n| where isnotempty(FileHashValue)\n| summarize arg_max(TimeGenerated, *) by IndicatorId\n| where Active == true\n| extend FileHashValue = tolower(FileHashValue)) on FileHashValue\n| project TIData=FileHashValue, SourceSystem, Description, ThreatType, ConfidenceScore, IndicatorId",
+                  "type": "Compose"
+                }
+              },
+              "foreach": "@body('Parse_JSON')?['body']?['FileHashes']",
+              "type": "Foreach"
+            },
+            "HTTP_-_File_Hash": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "body": {
+                  "query": "@{outputs('Compose_-_File_Hash')}",
+                  "timespan": "P@{variables('Lookback')}D"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['WorkspaceId']}/query"
+              },
+              "runAfter": {
+                "For_each": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Response_-_FIleHash_API_Failure": {
+              "inputs": {
+                "body": {
+                  "Error": "@{parameters('PlaybookInternalName')} module failed to execute with status @{outputs('HTTP_-_File_Hash')['statusCode']}",
+                  "PlaybookName": "@{workflow()?['name']}",
+                  "PlaybookResourceId": "@{workflow()?['id']}",
+                  "PlaybookRunId": "@{workflow()?['run']?['name']}",
+                  "PlaybookVersion": "@parameters('PlaybookVersion')",
+                  "SourceError": "@body('HTTP_-_File_Hash')"
+                },
+                "statusCode": "@outputs('HTTP_-_File_Hash')['statusCode']"
+              },
+              "kind": "Http",
+              "runAfter": {
+                "HTTP_-_File_Hash": [
+                  "Failed"
+                ]
+              },
+              "type": "Response"
+            },
+            "Select_-_File_Hash": {
+              "inputs": {
+                "from": "@body('HTTP_-_File_Hash')['tables'][0]['rows']",
+                "select": {
+                  "@{body('HTTP_-_File_Hash')['tables'][0]['columns']?[0]?['name']}": "@item()?[0]",
+                  "@{body('HTTP_-_File_Hash')['tables'][0]['columns']?[1]?['name']}": "@item()?[1]",
+                  "@{body('HTTP_-_File_Hash')['tables'][0]['columns']?[2]?['name']}": "@item()?[2]",
+                  "@{body('HTTP_-_File_Hash')['tables'][0]['columns']?[3]?['name']}": "@item()?[3]",
+                  "@{body('HTTP_-_File_Hash')['tables'][0]['columns']?[4]?['name']}": "@item()?[4]",
+                  "@{body('HTTP_-_File_Hash')['tables'][0]['columns']?[5]?['name']}": "@item()?[5]",
+                  "TIType": "FileHash"
+                }
+              },
+              "runAfter": {
+                "HTTP_-_File_Hash": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@body('Parse_JSON')?['body']?['FileHashes']",
+                  true
+                ]
+              },
+              {
+                "equals": [
+                  "@length(body('Parse_JSON')?['body']?['FileHashes'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "emptyArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Condition_-_IP": {
+          "actions": {
+            "Compose_-_IP": {
+              "inputs": "let ipData = '@{replace(string(body('Parse_JSON')?['IPs']), '''', '\\''')}';\nlet ipEntities = datatable(temp:string)['']\n| extend Entities = parse_json(ipData)\n| mv-expand todynamic(Entities)\n| project IPAddress = tostring(Entities.Address), Latitude = todecimal(Entities.GeoData.latitude), Longitude = todecimal(Entities.GeoData.longitude), Country=tostring(Entities.GeoData.country), State=tostring(Entities.GeoData.state);\nipEntities\n| join kind=inner (ThreatIntelligenceIndicator\n| summarize arg_max(TimeGenerated, *) by IndicatorId\n| where Active == true\n| where isnotempty(NetworkIP) or isnotempty(EmailSourceIpAddress) or isnotempty(NetworkDestinationIP) or isnotempty(NetworkSourceIP)\n| extend tiIP = coalesce(NetworkIP, NetworkDestinationIP, NetworkSourceIP, EmailSourceIpAddress)) on $left.IPAddress == $right.tiIP\n| project TIData=IPAddress, SourceSystem, Description, ThreatType, ConfidenceScore, IndicatorId",
+              "type": "Compose"
+            },
+            "HTTP_-_IP": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "body": {
+                  "query": "@{outputs('Compose_-_IP')}",
+                  "timespan": "P@{variables('Lookback')}D"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['WorkspaceId']}/query"
+              },
+              "runAfter": {
+                "Compose_-_IP": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Response_-_IP_API_Failure": {
+              "inputs": {
+                "body": {
+                  "Error": "@{parameters('PlaybookInternalName')} failed to execute with status @{outputs('HTTP_-_IP')['statusCode']}",
+                  "PlaybookName": "@{workflow()?['name']}",
+                  "PlaybookResourceId": "@{workflow()?['id']}",
+                  "PlaybookRunId": "@{workflow()?['run']?['name']}",
+                  "PlaybookVersion": "@parameters('PlaybookVersion')",
+                  "SourceError": "@body('HTTP_-_IP')"
+                },
+                "statusCode": "@outputs('HTTP_-_IP')['statusCode']"
+              },
+              "kind": "Http",
+              "runAfter": {
+                "HTTP_-_IP": [
+                  "Failed"
+                ]
+              },
+              "type": "Response"
+            },
+            "Select_-_IP": {
+              "inputs": {
+                "from": "@body('HTTP_-_IP')['tables'][0]['rows']",
+                "select": {
+                  "@{body('HTTP_-_IP')['tables'][0]['columns']?[0]?['name']}": "@item()?[0]",
+                  "@{body('HTTP_-_IP')['tables'][0]['columns']?[1]?['name']}": "@item()?[1]",
+                  "@{body('HTTP_-_IP')['tables'][0]['columns']?[2]?['name']}": "@item()?[2]",
+                  "@{body('HTTP_-_IP')['tables'][0]['columns']?[3]?['name']}": "@item()?[3]",
+                  "@{body('HTTP_-_IP')['tables'][0]['columns']?[4]?['name']}": "@item()?[4]",
+                  "@{body('HTTP_-_IP')['tables'][0]['columns']?[5]?['name']}": "@item()?[5]",
+                  "TIType": "IP"
+                }
+              },
+              "runAfter": {
+                "HTTP_-_IP": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['CheckIPs']",
+                  true
+                ]
+              },
+              {
+                "greater": [
+                  "@length(body('Parse_JSON')?['IPs'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "emptyArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Condition_-_URL": {
+          "actions": {
+            "Compose_-_URL": {
+              "inputs": "let urls = '@{replace(string(body('Parse_JSON')?['URLs']), '''', '\\''')}';\nlet urlEntities = datatable(temp:string)['']\n| extend Entities = parse_json(urls)\n| mv-expand todynamic(Entities)\n| project Url = tolower(tostring(Entities.RawEntity.url));\nurlEntities\n| join kind=inner (ThreatIntelligenceIndicator\n| where isnotempty(Url)\n| summarize arg_max(TimeGenerated, *) by IndicatorId\n| where Active == true\n| extend Url = tolower(Url)) on Url\n| project TIData=Url, SourceSystem, Description, ThreatType, ConfidenceScore, IndicatorId",
+              "type": "Compose"
+            },
+            "HTTP_-_URL": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "body": {
+                  "query": "@{outputs('Compose_-_URL')}",
+                  "timespan": "P@{variables('Lookback')}D"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['WorkspaceId']}/query"
+              },
+              "runAfter": {
+                "Compose_-_URL": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Response_-_URL_API_Failed": {
+              "inputs": {
+                "body": {
+                  "Error": "@{parameters('PlaybookInternalName')} failed to execute with status @{outputs('HTTP_-_URL')['statusCode']}",
+                  "PlaybookName": "@{workflow()?['name']}",
+                  "PlaybookResourceId": "@{workflow()?['id']}",
+                  "PlaybookRunId": "@{workflow()?['run']?['name']}",
+                  "PlaybookVersion": "@parameters('PlaybookVersion')",
+                  "SourceError": "@body('HTTP_-_URL')"
+                },
+                "statusCode": "@outputs('HTTP_-_URL')['statusCode']"
+              },
+              "kind": "Http",
+              "runAfter": {
+                "HTTP_-_URL": [
+                  "Failed"
+                ]
+              },
+              "type": "Response"
+            },
+            "Select_-_URL": {
+              "inputs": {
+                "from": "@body('HTTP_-_URL')['tables'][0]['rows']",
+                "select": {
+                  "@{body('HTTP_-_URL')['tables'][0]['columns']?[0]?['name']}": "@item()?[0]",
+                  "@{body('HTTP_-_URL')['tables'][0]['columns']?[1]?['name']}": "@item()?[1]",
+                  "@{body('HTTP_-_URL')['tables'][0]['columns']?[2]?['name']}": "@item()?[2]",
+                  "@{body('HTTP_-_URL')['tables'][0]['columns']?[3]?['name']}": "@item()?[3]",
+                  "@{body('HTTP_-_URL')['tables'][0]['columns']?[4]?['name']}": "@item()?[4]",
+                  "@{body('HTTP_-_URL')['tables'][0]['columns']?[5]?['name']}": "@item()?[5]",
+                  "TIType": "URL"
+                }
+              },
+              "runAfter": {
+                "HTTP_-_URL": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select"
+            }
+          },
+          "else": {
+            "actions": {}
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['CheckURLs']",
+                  true
+                ]
+              },
+              {
+                "greater": [
+                  "@length(body('Parse_JSON')?['URLs'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "emptyArray": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Lookback": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "Lookback",
+                "type": "string",
+                "value": "@{coalesce(triggerBody()?['LookbackInDays'], '14')}"
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_JSON": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_JSON": {
+          "inputs": {
+            "content": "@triggerBody()?['Entities']",
+            "schema": {
+              "properties": {
+                "body": {
+                  "properties": {
+                    "Accounts": {
+                      "items": {
+                        "properties": {
+                          "RawEntity": {
+                            "properties": {
+                              "accountName": {
+                                "type": "string"
+                              },
+                              "additionalData": {
+                                "properties": {
+                                  "AccountName": {
+                                    "type": "string"
+                                  },
+                                  "DomainName": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "friendlyName": {
+                                "type": "string"
+                              },
+                              "isDomainJoined": {
+                                "type": "boolean"
+                              },
+                              "ntDomain": {
+                                "type": "string"
+                              },
+                              "sid": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "RawEntity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "AccountsCount": {
+                      "type": "integer"
+                    },
+                    "Domains": {
+                      "type": "array"
+                    },
+                    "DomainsCount": {
+                      "type": "integer"
+                    },
+                    "EntitiesCount": {
+                      "type": "integer"
+                    },
+                    "FileHashes": {
+                      "items": {
+                        "properties": {
+                          "RawEntity": {
+                            "properties": {
+                              "algorithm": {
+                                "type": "string"
+                              },
+                              "friendlyName": {
+                                "type": "string"
+                              },
+                              "hashValue": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "RawEntity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "FileHashesCount": {
+                      "type": "integer"
+                    },
+                    "Files": {
+                      "items": {
+                        "properties": {
+                          "RawEntity": {
+                            "properties": {
+                              "additionalData": {
+                                "properties": {
+                                  "DetectionStatus": {
+                                    "type": "string"
+                                  },
+                                  "MdatpDeviceId": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "directory": {
+                                "type": "string"
+                              },
+                              "fileName": {
+                                "type": "string"
+                              },
+                              "friendlyName": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "RawEntity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "FilesCount": {
+                      "type": "integer"
+                    },
+                    "Hosts": {
+                      "items": {
+                        "properties": {
+                          "DnsDomain": {
+                            "type": "string"
+                          },
+                          "FQDN": {
+                            "type": "string"
+                          },
+                          "Hostname": {
+                            "type": "string"
+                          },
+                          "RawEntity": {
+                            "properties": {
+                              "additionalData": {
+                                "properties": {
+                                  "AvStatus": {
+                                    "type": "string"
+                                  },
+                                  "AzureResourceId": {
+                                    "type": "string"
+                                  },
+                                  "DataSource": {
+                                    "type": "string"
+                                  },
+                                  "FQDN": {
+                                    "type": "string"
+                                  },
+                                  "FirstSeenDateTime": {
+                                    "type": "string"
+                                  },
+                                  "HealthStatus": {
+                                    "type": "string"
+                                  },
+                                  "LastExternalIpAddress": {
+                                    "type": "string"
+                                  },
+                                  "LastIpAddress": {
+                                    "type": "string"
+                                  },
+                                  "LastSeen": {
+                                    "type": "string"
+                                  },
+                                  "MdatpDeviceId": {
+                                    "type": "string"
+                                  },
+                                  "OnboardingStatus": {
+                                    "type": "string"
+                                  },
+                                  "OsBuild": {
+                                    "type": "string"
+                                  },
+                                  "RbacGroupName": {
+                                    "type": "string"
+                                  },
+                                  "RiskScore": {
+                                    "type": "string"
+                                  }
+                                },
+                                "type": "object"
+                              },
+                              "friendlyName": {
+                                "type": "string"
+                              },
+                              "hostName": {
+                                "type": "string"
+                              },
+                              "osFamily": {
+                                "type": "string"
+                              },
+                              "osVersion": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "DnsDomain",
+                          "FQDN",
+                          "Hostname",
+                          "RawEntity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "HostsCount": {
+                      "type": "integer"
+                    },
+                    "IPs": {
+                      "items": {
+                        "properties": {
+                          "Address": {
+                            "type": "string"
+                          },
+                          "GeoData": {
+                            "properties": {},
+                            "type": "object"
+                          },
+                          "RawEntity": {
+                            "properties": {
+                              "address": {
+                                "type": "string"
+                              },
+                              "friendlyName": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "Address",
+                          "GeoData",
+                          "RawEntity"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "IPsCount": {
+                      "type": "integer"
+                    },
+                    "IncidentARMId": {
+                      "type": "string"
+                    },
+                    "ModuleName": {
+                      "type": "string"
+                    },
+                    "ModuleVersions": {
+                      "properties": {
+                        "AADRisksModule": {
+                          "type": "string"
+                        },
+                        "BaseModule": {
+                          "type": "string"
+                        },
+                        "FileModule": {
+                          "type": "string"
+                        },
+                        "KQLModule": {
+                          "type": "string"
+                        },
+                        "MCASModule": {
+                          "type": "string"
+                        },
+                        "MDEModule": {
+                          "type": "string"
+                        },
+                        "OOFModule": {
+                          "type": "string"
+                        },
+                        "RelatedAlerts": {
+                          "type": "string"
+                        },
+                        "RunPlaybook": {
+                          "type": "string"
+                        },
+                        "STATConnector": {
+                          "type": "string"
+                        },
+                        "STATFunction": {
+                          "type": "string"
+                        },
+                        "ScoringModule": {
+                          "type": "string"
+                        },
+                        "TIModule": {
+                          "type": "string"
+                        },
+                        "UEBAModule": {
+                          "type": "string"
+                        },
+                        "WatchlistModule": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "OtherEntities": {
+                      "items": {
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "properties": {
+                            "properties": {
+                              "commandLine": {
+                                "type": "string"
+                              },
+                              "creationTimeUtc": {
+                                "type": "string"
+                              },
+                              "elevationToken": "[REDACTED]",
+                              "friendlyName": {
+                                "type": "string"
+                              },
+                              "processId": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "type",
+                          "kind",
+                          "properties"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "OtherEntitiesCount": {
+                      "type": "integer"
+                    },
+                    "TenantDisplayName": {
+                      "type": "string"
+                    },
+                    "TenantId": "[REDACTED]",
+                    "URLs": {
+                      "type": "array"
+                    },
+                    "URLsCount": {
+                      "type": "integer"
+                    },
+                    "WorkspaceId": "[REDACTED]"
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        },
+        "Response": {
+          "inputs": {
+            "body": {
+              "AnyTIFound": "@greater(add(add(length(coalesce(body('Select_-_Domain'), variables('emptyArray'))),length(coalesce(body('Select_-_File_Hash'), variables('emptyArray')))),add(length(coalesce(body('Select_-_IP'), variables('emptyArray'))),length(coalesce(body('Select_-_URL'), variables('emptyArray'))))),0)",
+              "DetailedResults": "@outputs('Compose_-_DetailedResults')",
+              "DomainEntitiesCount": "@body('Parse_JSON')?['DomainsCount']",
+              "DomainEntitiesWithTI": "@length(coalesce(body('Select_-_Domain'), variables('emptyArray')))",
+              "DomainTIFound": "@greater(length(coalesce(body('Select_-_Domain'), variables('emptyArray'))),0)",
+              "FileHashEntitiesCount": "@body('Parse_JSON')?['FileHashesCount']",
+              "FileHashEntitiesWithTI": "@length(coalesce(body('Select_-_File_Hash'), variables('emptyArray')))",
+              "FileHashTIFound": "@greater(length(coalesce(body('Select_-_File_Hash'), variables('emptyArray'))),0)",
+              "IPEntitiesCount": "@body('Parse_JSON')?['IPsCount']",
+              "IPEntitiesWithTI": "@length(coalesce(body('Select_-_IP'), variables('emptyArray')))",
+              "IPTIFound": "@greater(length(coalesce(body('Select_-_IP'), variables('emptyArray'))),0)",
+              "ModuleName": "@{parameters('PlaybookInternalName')}",
+              "TotalTIMatchCount": "@add(add(length(coalesce(body('Select_-_Domain'), variables('emptyArray'))),length(coalesce(body('Select_-_File_Hash'), variables('emptyArray')))),add(length(coalesce(body('Select_-_IP'), variables('emptyArray'))),length(coalesce(body('Select_-_URL'), variables('emptyArray')))))",
+              "URLEntitiesCount": "@body('Parse_JSON')?['URLsCount']",
+              "URLEntitiesWithTI": "@length(coalesce(body('Select_-_URL'), variables('emptyArray')))",
+              "URLTIFound": "@greater(length(coalesce(body('Select_-_URL'), variables('emptyArray'))),0)"
+            },
+            "statusCode": 200
+          },
+          "kind": "Http",
+          "runAfter": {
+            "Add_Comment": [
+              "Succeeded",
+              "Failed"
+            ],
+            "Add_Task": [
+              "Succeeded",
+              "Failed"
+            ]
+          },
+          "type": "Response"
+        },
+        "emptyArray": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "emptyArray",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Lookback": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "TIModule",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.2.0",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "triage": {
+          "inputs": {
+            "schema": {
+              "properties": {
+                "AddIncidentComments": {
+                  "title": "Add comments to the incident",
+                  "type": "boolean"
+                },
+                "AddIncidentTask": {
+                  "description": "Add a task to the Sentinel Incident",
+                  "type": "boolean"
+                },
+                "CheckDomains": {
+                  "title": "Check Domain TI",
+                  "type": "boolean"
+                },
+                "CheckFileHash": {
+                  "title": "Check FileHashes TI",
+                  "type": "boolean"
+                },
+                "CheckIPs": {
+                  "title": "Check IP TI",
+                  "type": "boolean"
+                },
+                "CheckURLs": {
+                  "title": "Check URL TI",
+                  "type": "boolean"
+                },
+                "Entities": {
+                  "description": "Click here and select the Body object from the Base-Module output in the Dynamic content menu",
+                  "title": "Base Module Body",
+                  "type": "array"
+                },
+                "IncidentTaskInstructions": {
+                  "description": "Instructions to include the the Incident task if created",
+                  "type": "string"
+                },
+                "LookbackInDays": {
+                  "description": "Enter the number of days you want to lookback in the Threat Intelligence data",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azuresentinel-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Get-ThreatIntel",
+            "connectionName": "azuresentinel-Get-ThreatIntel",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584397136165045306"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

@@ -1,0 +1,502 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/EnrichIncidentWithVulnInfo-Tenable",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "EnrichIncidentWithVulnInfo-Tenable",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-12-17T04:51:02.5606878Z",
+    "createdTime": "2025-12-17T04:47:06.6193998Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Add_comment_to_incident_(V3)": {
+          "inputs": {
+            "body": {
+              "incidentArmId": "@triggerBody()?['object']?['id']",
+              "message": "<p>@{body('Create_HTML_table')}</p>"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/Incidents/Comment"
+          },
+          "runAfter": {
+            "Create_HTML_table": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Create_HTML_table": {
+          "inputs": {
+            "format": "HTML",
+            "from": "@variables('results_list')"
+          },
+          "runAfter": {
+            "For_each_IP_in_incident": [
+              "Succeeded"
+            ]
+          },
+          "type": "Table"
+        },
+        "Entities_-_Get_IPs": {
+          "inputs": {
+            "body": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/entities/ip"
+          },
+          "runAfter": {
+            "Initialize_variable_results_list": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "For_each_IP_in_incident": {
+          "actions": {
+            "For_each_asset_in_assets": {
+              "actions": {
+                "Append_to_array_variable": {
+                  "inputs": {
+                    "name": "results_list",
+                    "value": "@outputs('Compose')"
+                  },
+                  "runAfter": {
+                    "Compose": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "AppendToArrayVariable"
+                },
+                "Compose": {
+                  "inputs": {
+                    "IP Address": "@body('Parse_JSON')?['asset_ipv4']",
+                    "asset_operating_system": "@body('Parse_JSON')?['asset_operating_system']",
+                    "asset_uuid": "@body('Parse_JSON')?['asset_uuid']",
+                    "hostname": "@body('Parse_JSON')?['asset_fqdn']",
+                    "plugin_bid": "@body('Parse_JSON')?['plugin_bid']",
+                    "plugin_description": "@body('Parse_JSON')?['plugin_description']",
+                    "plugin_name": "@body('Parse_JSON')?['plugin_name']",
+                    "plugin_version": "@body('Parse_JSON')?['plugin_version']",
+                    "severity": "@body('Parse_JSON')?['severity']"
+                  },
+                  "runAfter": {
+                    "Parse_JSON": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "Compose"
+                },
+                "Parse_JSON": {
+                  "inputs": {
+                    "content": "@items('For_each_asset_in_assets')",
+                    "schema": {
+                      "properties": {
+                        "Computer": {
+                          "type": "string"
+                        },
+                        "MG": {
+                          "type": "string"
+                        },
+                        "ManagementGroupName": {
+                          "type": "string"
+                        },
+                        "RawData": {
+                          "type": "string"
+                        },
+                        "SourceSystem": {
+                          "type": "string"
+                        },
+                        "TenantId": "[REDACTED]",
+                        "TimeGenerated": {
+                          "type": "string"
+                        },
+                        "Type": {
+                          "type": "string"
+                        },
+                        "_ResourceId": {
+                          "type": "string"
+                        },
+                        "acr_score": {
+                          "type": "string"
+                        },
+                        "agent_names": {
+                          "type": "string"
+                        },
+                        "asset_fqdn": {
+                          "type": "string"
+                        },
+                        "asset_ipv4": {
+                          "type": "string"
+                        },
+                        "asset_operating_system": {
+                          "type": "string"
+                        },
+                        "asset_uuid": {
+                          "type": "string"
+                        },
+                        "created_at": {
+                          "type": "string"
+                        },
+                        "exposure_score": {
+                          "type": "string"
+                        },
+                        "first_scan_time": {
+                          "type": "string"
+                        },
+                        "first_seen": {
+                          "type": "string"
+                        },
+                        "fqdns": {
+                          "type": "string"
+                        },
+                        "has_agent": {
+                          "type": "boolean"
+                        },
+                        "has_plugin_results": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        },
+                        "hostnames": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "installed_software": {
+                          "type": "string"
+                        },
+                        "ipv4s": {
+                          "type": "string"
+                        },
+                        "ipv6s": {
+                          "type": "string"
+                        },
+                        "last_licensed_scan_date": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "last_scan_id": {
+                          "type": "string"
+                        },
+                        "last_scan_time": {
+                          "type": "string"
+                        },
+                        "last_schedule_id": {
+                          "type": "string"
+                        },
+                        "last_seen": {
+                          "type": "string"
+                        },
+                        "mac_addresses": {
+                          "type": "string"
+                        },
+                        "manufacturer_tpm_ids": {
+                          "type": "string"
+                        },
+                        "netbios_names": {
+                          "type": "string"
+                        },
+                        "network_interfaces": {
+                          "type": "string"
+                        },
+                        "operating_systems": {
+                          "type": "string"
+                        },
+                        "plugin_bid": {
+                          "type": "string"
+                        },
+                        "plugin_description": {
+                          "type": "string"
+                        },
+                        "plugin_name": {
+                          "type": "string"
+                        },
+                        "plugin_version": {
+                          "type": "string"
+                        },
+                        "qualys_asset_ids": {
+                          "type": "string"
+                        },
+                        "qualys_host_ids": {
+                          "type": "string"
+                        },
+                        "severity": {
+                          "type": "string"
+                        },
+                        "sources": {
+                          "type": "string"
+                        },
+                        "ssh_fingerprints": {
+                          "type": "string"
+                        },
+                        "system_types": {
+                          "type": "string"
+                        },
+                        "tags": {
+                          "type": "string"
+                        },
+                        "updated_at": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    }
+                  },
+                  "type": "ParseJson"
+                }
+              },
+              "foreach": "@body('Run_query_and_list_results')?['value']",
+              "runAfter": {
+                "Run_query_and_list_results": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach"
+            },
+            "Run_query_and_list_results": {
+              "inputs": {
+                "body": "Tenable_VM_Vuln_CL_CL | where asset_ipv4 contains \"@{items('For_each_IP_in_incident')?['Address']}\" and TimeGenerated > ago(30d)",
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuremonitorlogs-1']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/queryData",
+                "queries": {
+                  "resourcegroups": "@triggerBody()?['workspaceInfo']?['ResourceGroupName']",
+                  "resourcename": "@triggerBody()?['workspaceInfo']?['WorkspaceName']",
+                  "resourcetype": "Log Analytics Workspace",
+                  "subscriptions": "@triggerBody()?['workspaceInfo']?['SubscriptionId']",
+                  "timerange": "Set in query"
+                }
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "foreach": "@body('Entities_-_Get_IPs')?['IPs']",
+          "runAfter": {
+            "Entities_-_Get_IPs": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "Initialize_variable_assets": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "assets",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {},
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_results_list": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "results_list",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_assets": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        }
+      },
+      "triggers": {
+        "Microsoft_Sentinel_incident": {
+          "inputs": {
+            "body": {
+              "callback_url": "@{listCallbackUrl()}"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "path": "/incident-creation"
+          },
+          "type": "ApiConnectionWebhook"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "azuremonitorlogs-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuremonitorlogs-1",
+            "connectionName": "azuremonitorlogs-1",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuremonitorlogs"
+          },
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-EnrichIncidentWithVulnInfo-Tenable",
+            "connectionName": "azuresentinel-EnrichIncidentWithVulnInfo-Tenable",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584356598229302611"
+  },
+  "tags": {
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

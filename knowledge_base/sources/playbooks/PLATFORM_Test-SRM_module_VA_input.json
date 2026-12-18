@@ -1,0 +1,540 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Test-SRM_module_VA_input",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Test-SRM_module_VA_input",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-12-06T15:28:25.0955579Z",
+    "createdTime": "2025-10-29T06:39:50.7509743Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Base_Module": {
+          "inputs": {
+            "body": {
+              "Entities": "@triggerBody()?['object']?['properties']?['relatedEntities']",
+              "IncidentARMId": "@triggerBody()?['object']?['id']",
+              "WorkspaceId": "[REDACTED]"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['SentinelTriageAssistant']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/workflows/57d59c4fecee4673aaef9e484097f3c9/triggers/manual/paths/invoke/func/base",
+            "queries": {
+              "api-version": "2016-10-01",
+              "sig": "W--Eo99PkfL3e4M-dWaruvnspy0eLgL-hI2-7tjE6BQ",
+              "sp": "/triggers/manual/run",
+              "sv": "1.0"
+            }
+          },
+          "runAfter": {},
+          "type": "ApiConnection"
+        },
+        "Compose_ScoringData": {
+          "inputs": [
+            {
+              "ModuleBody": "@body('Related_Alerts_Module')",
+              "ScoreLabel": "Related Alerts",
+              "ScoreMultiplier": 5,
+              "ScorePerItem": true
+            },
+            {
+              "ModuleBody": "@body('Threat_Intel_Module')",
+              "ScoreLabel": "TI Module",
+              "ScoreMultiplier": 5,
+              "ScorePerItem": true
+            },
+            {
+              "ModuleBody": "@outputs('Compose_Vulnerability_ModuleBody')",
+              "ScoreLabel": "Vulnerability Module",
+              "ScoreMultiplier": 5,
+              "ScorePerItem": true
+            }
+          ],
+          "runAfter": {
+            "Compose_Vulnerability_ModuleBody": [
+              "Succeeded"
+            ],
+            "Related_Alerts_Module": [
+              "Succeeded"
+            ],
+            "Threat_Intel_Module": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Compose_Vulnerability_ModuleBody": {
+          "inputs": "@setProperty(\n  setProperty(\n    setProperty(\n      setProperty(\n        setProperty(\n          setProperty(\n            setProperty(\n              body('Vulnerability_Module'),\n              'ModuleName', coalesce(body('Vulnerability_Module')?['ModuleName'], 'vulnerability')\n            ),\n            'VulnerabilitiesCount', int(coalesce(body('Vulnerability_Module')?['VulnerabilitiesCount'], length(coalesce(body('Vulnerability_Module')?['Vulnerabilities_Found'], createArray()))))\n          ),\n          'Critical', int(coalesce(body('Vulnerability_Module')?['Critical_vulnerabilities']))\n        ),\n        'High', int(coalesce(body('Vulnerability_Module')?['High_vulnerabilities']))\n      ),\n      'Medium', int(coalesce(body('Vulnerability_Module')?['Medium_vulnerabilities']))\n    ),\n    'Low', int(coalesce(body('Vulnerability_Module')?['Low_vulnerabilities']))\n  ),\n  'Info', int(coalesce(body('Vulnerability_Module')?['Info_vulnerabilities']))\n)",
+          "runAfter": {
+            "Vulnerability_Module": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Condition": {
+          "actions": {
+            "Update_incident_-_Raise_Severity_and_Tag": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@triggerBody()?['object']?['id']",
+                  "severity": "High",
+                  "tagsToAdd": {
+                    "TagsToAdd": [
+                      {
+                        "Tag": "SRM - High Risk"
+                      },
+                      {
+                        "Tag": "RiskScore:@{body('Risk_Scoring_Module')?['TotalScore']}"
+                      }
+                    ]
+                  }
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                  }
+                },
+                "method": "put",
+                "path": "/Incidents"
+              },
+              "type": "ApiConnection"
+            }
+          },
+          "else": {
+            "actions": {
+              "Condition_2": {
+                "actions": {
+                  "Update_incident_-_Change_Severity_to_Medium_and_Tag": {
+                    "inputs": {
+                      "body": {
+                        "incidentArmId": "@triggerBody()?['object']?['id']",
+                        "severity": "Medium",
+                        "status": "Active",
+                        "tagsToAdd": {
+                          "TagsToAdd": [
+                            {
+                              "Tag": "SRM - Medium Risk"
+                            },
+                            {
+                              "Tag": "RiskScore @{body('Risk_Scoring_Module')?['TotalScore']}"
+                            }
+                          ]
+                        }
+                      },
+                      "host": {
+                        "connection": {
+                          "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                        }
+                      },
+                      "method": "put",
+                      "path": "/Incidents"
+                    },
+                    "type": "ApiConnection"
+                  }
+                },
+                "else": {
+                  "actions": {
+                    "Condition_3": {
+                      "actions": {
+                        "Update_incident": {
+                          "inputs": {
+                            "body": {
+                              "incidentArmId": "@triggerBody()?['object']?['id']",
+                              "severity": "Low",
+                              "tagsToAdd": {
+                                "TagsToAdd": [
+                                  {
+                                    "Tag": "SRM - Low RIsk "
+                                  },
+                                  {
+                                    "Tag": "RiskScore @{body('Risk_Scoring_Module')?['TotalScore']}"
+                                  }
+                                ]
+                              }
+                            },
+                            "host": {
+                              "connection": {
+                                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                              }
+                            },
+                            "method": "put",
+                            "path": "/Incidents"
+                          },
+                          "type": "ApiConnection"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Update_incident_2": {
+                            "inputs": {
+                              "body": {
+                                "incidentArmId": "@triggerBody()?['object']?['id']",
+                                "severity": "Informational",
+                                "tagsToAdd": {
+                                  "TagsToAdd": [
+                                    {
+                                      "Tag": "SRM - Information RIsk "
+                                    },
+                                    {
+                                      "Tag": "Risk Score @{body('Risk_Scoring_Module')?['TotalScore']}"
+                                    }
+                                  ]
+                                }
+                              },
+                              "host": {
+                                "connection": {
+                                  "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                                }
+                              },
+                              "method": "put",
+                              "path": "/Incidents"
+                            },
+                            "type": "ApiConnection"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@body('Risk_Scoring_Module')?['TotalScore']",
+                              200
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  }
+                },
+                "expression": {
+                  "or": [
+                    {
+                      "greater": [
+                        "@body('Risk_Scoring_Module')?['TotalScore']",
+                        400
+                      ]
+                    }
+                  ]
+                },
+                "type": "If"
+              }
+            }
+          },
+          "expression": {
+            "or": [
+              {
+                "greaterOrEquals": [
+                  "@body('Risk_Scoring_Module')?['TotalScore']",
+                  800
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Risk_Scoring_Module": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Related_Alerts_Module": {
+          "inputs": {
+            "body": {
+              "BaseModuleBody": "@{body('Base_Module')}",
+              "LookbackInDays": 14
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['SentinelTriageAssistant']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/workflows/57d59c4fecee4673aaef9e484097f3c9/triggers/manual/paths/invoke/func/relatedalerts",
+            "queries": {
+              "api-version": "2016-10-01",
+              "sig": "W--Eo99PkfL3e4M-dWaruvnspy0eLgL-hI2-7tjE6BQ",
+              "sp": "/triggers/manual/run",
+              "sv": "1.0"
+            }
+          },
+          "runAfter": {
+            "Base_Module": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Risk_Scoring_Module": {
+          "inputs": {
+            "body": {
+              "BaseModuleBody": "@body('Base_Module')",
+              "ScoringData": "@outputs('Compose_ScoringData')"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['SentinelTriageAssistant']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/workflows/57d59c4fecee4673aaef9e484097f3c9/triggers/manual/paths/invoke/func/scoring",
+            "queries": {
+              "api-version": "2016-10-01",
+              "sig": "W--Eo99PkfL3e4M-dWaruvnspy0eLgL-hI2-7tjE6BQ",
+              "sp": "/triggers/manual/run",
+              "sv": "1.0"
+            }
+          },
+          "operationOptions": "DisableAsyncPattern",
+          "runAfter": {
+            "Compose_ScoringData": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Threat_Intel_Module": {
+          "inputs": {
+            "body": {
+              "BaseModuleBody": "@{body('Base_Module')}",
+              "LookbackInDays": 14
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['SentinelTriageAssistant']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/workflows/57d59c4fecee4673aaef9e484097f3c9/triggers/manual/paths/invoke/func/threatintel",
+            "queries": {
+              "api-version": "2016-10-01",
+              "sig": "W--Eo99PkfL3e4M-dWaruvnspy0eLgL-hI2-7tjE6BQ",
+              "sp": "/triggers/manual/run",
+              "sv": "1.0"
+            }
+          },
+          "runAfter": {
+            "Base_Module": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        },
+        "Vulnerability_Module": {
+          "inputs": {
+            "body": {
+              "BaseModuleBody": "@{body('Base_Module')}",
+              "LookbackInDays": 14
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['SentinelTriageAssistant']['connectionId']"
+              }
+            },
+            "method": "post",
+            "path": "/workflows/57d59c4fecee4673aaef9e484097f3c9/triggers/manual/paths/invoke/func/vulnerabilities",
+            "queries": {
+              "api-version": "2016-10-01",
+              "sig": "W--Eo99PkfL3e4M-dWaruvnspy0eLgL-hI2-7tjE6BQ",
+              "sp": "/triggers/manual/run",
+              "sv": "1.0"
+            }
+          },
+          "runAfter": {
+            "Base_Module": [
+              "Succeeded"
+            ]
+          },
+          "type": "ApiConnection"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "BasicSample",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.1.0",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "Microsoft_Sentinel_incident": {
+          "inputs": {
+            "body": {
+              "callback_url": "@{listCallbackUrl()}"
+            },
+            "host": {
+              "connection": {
+                "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+              }
+            },
+            "path": "/incident-creation"
+          },
+          "type": "ApiConnectionWebhook"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "SentinelTriageAssistant": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/sentineltriageassistant",
+            "connectionName": "SentinelTriageAssistant",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/customApis/SentinelTriageAssistant"
+          },
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel",
+            "connectionName": "azuresentinel",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584365719803925145"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

@@ -1,0 +1,1101 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Get-RelatedAlerts",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Get-RelatedAlerts",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-10-31T04:02:09.6221954Z",
+    "createdTime": "2025-10-31T04:01:17.3656819Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Check_for_Related_Alerts": {
+          "actions": {
+            "Condition_-_Comment": {
+              "actions": {
+                "Add_comment_to_incident_(V3)": {
+                  "inputs": {
+                    "body": {
+                      "incidentArmId": "@body('Parse_JSON')?['IncidentARMId']",
+                      "message": "<p>There were @{length(body('Select'))} related alerts found. @{if(greater(length(body('Select')), 20), 'A maximum of 20 results have been displayed', '')}<br>\n<br>\n@{body('Create_HTML_table')}<br>\n@{if(equals(body('Parse_JSON')?['ModuleVersions']?['RelatedAlerts'], null), '', if(not(equals(body('Parse_JSON')?['ModuleVersions']?['RelatedAlerts'], parameters('PlaybookVersion'))), concat('<br>Sentinel Triage AssistanT - RelatedAlerts Update Available: Installed Version: ', parameters('PlaybookVersion'), ', Available Version: ', body('Parse_JSON')?['ModuleVersions']?['RelatedAlerts']), ''))}</p>"
+                    },
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/Incidents/Comment"
+                  },
+                  "runAfter": {
+                    "Create_HTML_table": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "ApiConnection"
+                },
+                "Create_HTML_table": {
+                  "inputs": {
+                    "format": "HTML",
+                    "from": "@take(body('Select'), 20)"
+                  },
+                  "type": "Table"
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@triggerBody()?['AddIncidentComments']",
+                      true
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "Filter_array_-_Accounts": [
+                  "Succeeded"
+                ],
+                "Filter_array_-_Hosts": [
+                  "Succeeded"
+                ],
+                "Filter_array_-_IP": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If"
+            },
+            "Condition_-_Task": {
+              "actions": {
+                "HTTP_-_Add_Task": {
+                  "inputs": {
+                    "authentication": {
+                      "audience": "[REDACTED_URL]",
+                      "type": "ManagedServiceIdentity"
+                    },
+                    "body": {
+                      "properties": {
+                        "description": "@{take(triggerBody()?['IncidentTaskInstructions'], 3000)}",
+                        "status": "New",
+                        "title": "Review Related Alerts"
+                      }
+                    },
+                    "method": "PUT",
+                    "uri": "[REDACTED_URL]'Parse_JSON')?['IncidentARMId']}/tasks/@{guid()}?api-version=2022-12-01-preview"
+                  },
+                  "type": "Http"
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@triggerBody()?['AddIncidentTask']",
+                      true
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "Condition_-_Comment": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "If"
+            },
+            "Filter_array_-_Accounts": {
+              "inputs": {
+                "from": "@body('Select')",
+                "where": "@equals(item()['AccountEntityMatch'], true)"
+              },
+              "runAfter": {
+                "Filter_tactics_array": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query"
+            },
+            "Filter_array_-_Hosts": {
+              "inputs": {
+                "from": "@body('Select')",
+                "where": "@equals(item()['HostEntityMatch'], true)"
+              },
+              "runAfter": {
+                "Filter_tactics_array": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query"
+            },
+            "Filter_array_-_IP": {
+              "inputs": {
+                "from": "@body('Select')",
+                "where": "@equals(item()['IPEntityMatch'], true)"
+              },
+              "runAfter": {
+                "Filter_tactics_array": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query"
+            },
+            "Filter_tactics_array": {
+              "inputs": {
+                "from": "@union(variables('relatedTactics'),variables('incidentTactics'))",
+                "where": "@not(equals(item(), 'Unknown'))"
+              },
+              "runAfter": {
+                "Set_relatedTactics": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Query"
+            },
+            "For_each_alert": {
+              "actions": {
+                "Append_to_relatedTacticsStr": {
+                  "inputs": {
+                    "name": "relatedTacticsStr",
+                    "value": "@{replace(item()?['Tactics'], ' ', '')},"
+                  },
+                  "type": "AppendToStringVariable"
+                }
+              },
+              "foreach": "@body('Select')",
+              "runAfter": {
+                "Select": [
+                  "Succeeded"
+                ]
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "repetitions": 50
+                }
+              },
+              "type": "Foreach"
+            },
+            "Response": {
+              "inputs": {
+                "body": {
+                  "AllTactics": "@body('Filter_tactics_array')",
+                  "AllTacticsCount": "@length(body('Filter_tactics_array'))",
+                  "DetailedResults": "@body('Select')",
+                  "HighestSeverityAlert": "@{body('Select')?[0]?['AlertSeverity']}",
+                  "ModuleName": "@{parameters('PlaybookInternalName')}",
+                  "RelatedAccountAlertsCount": "@length(body('Filter_array_-_Accounts'))",
+                  "RelatedAccountAlertsFound": "@if(greater(length(body('Filter_array_-_Accounts')), 0), true, false)",
+                  "RelatedAlertsCount": "@length(body('HTTP')['tables'][0]['rows'])",
+                  "RelatedAlertsFound": true,
+                  "RelatedHostAlertsCount": "@length(body('Filter_array_-_Hosts'))",
+                  "RelatedHostAlertsFound": "@if(greater(length(body('Filter_array_-_Hosts')), 0), true, false)",
+                  "RelatedIPAlertsCount": "@length(body('Filter_array_-_IP'))",
+                  "RelatedIPAlertsFound": "@if(greater(length(body('Filter_array_-_IP')), 0), true, false)"
+                },
+                "statusCode": 200
+              },
+              "kind": "Http",
+              "runAfter": {
+                "Condition_-_Task": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "Response"
+            },
+            "Select": {
+              "inputs": {
+                "from": "@body('HTTP')['tables'][0]['rows']",
+                "select": {
+                  "@{body('HTTP')['tables'][0]['columns'][0]['name']}": "@item()[0]",
+                  "@{body('HTTP')['tables'][0]['columns'][1]['name']}": "@item()[1]",
+                  "@{body('HTTP')['tables'][0]['columns'][2]['name']}": "@item()[2]",
+                  "@{body('HTTP')['tables'][0]['columns'][3]['name']}": "@item()[3]",
+                  "@{body('HTTP')['tables'][0]['columns'][4]['name']}": "@item()[4]",
+                  "@{body('HTTP')['tables'][0]['columns'][5]['name']}": "@item()[5]",
+                  "@{body('HTTP')['tables'][0]['columns'][6]['name']}": "@item()[6]",
+                  "@{body('HTTP')['tables'][0]['columns'][7]['name']}": "@item()[7]",
+                  "@{body('HTTP')['tables'][0]['columns'][8]['name']}": "@item()[8]"
+                }
+              },
+              "type": "Select"
+            },
+            "Set_relatedTactics": {
+              "inputs": {
+                "name": "relatedTactics",
+                "value": "@split(slice(variables('relatedTacticsStr'),0,-1),',')"
+              },
+              "runAfter": {
+                "For_each_alert": [
+                  "Succeeded"
+                ]
+              },
+              "type": "SetVariable"
+            }
+          },
+          "else": {
+            "actions": {
+              "Filter_array_incidentTactics": {
+                "inputs": {
+                  "from": "@variables('incidentTactics')",
+                  "where": "@not(equals(item(), 'Unknown'))"
+                },
+                "type": "Query"
+              },
+              "Response_-_No_Related": {
+                "inputs": {
+                  "body": {
+                    "AllTactics": "@body('Filter_array_incidentTactics')",
+                    "AllTacticsCount": "@length(body('Filter_array_incidentTactics'))",
+                    "DetailedResults": [],
+                    "HighestSeverityAlert": null,
+                    "ModuleName": "@{parameters('PlaybookInternalName')}",
+                    "RelatedAccountAlertsCount": 0,
+                    "RelatedAccountAlertsFound": false,
+                    "RelatedAlertsCount": 0,
+                    "RelatedAlertsFound": false,
+                    "RelatedHostAlertsCount": 0,
+                    "RelatedHostAlertsFound": false,
+                    "RelatedIPAlertsCount": 0,
+                    "RelatedIPAlertsFound": false
+                  },
+                  "statusCode": 200
+                },
+                "kind": "Http",
+                "runAfter": {
+                  "Filter_array_incidentTactics": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "Response"
+              }
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "greater": [
+                  "@length(body('HTTP')['tables'][0]['rows'])",
+                  0
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Scope_-_API_Calls": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "Initialize_incidentTactics": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "incidentTactics",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_JSON": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_relatedTacticsStr": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "relatedTacticsStr",
+                "type": "string"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_relatedTactics_array": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_relatedTactics_array": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "relatedTactics",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_incidentTactics": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_JSON": {
+          "inputs": {
+            "content": "@triggerBody()?['Entities']",
+            "schema": {
+              "properties": {
+                "Accounts": {
+                  "description": "Array of User Accounts",
+                  "items": {
+                    "properties": {
+                      "AssignedRoles": {
+                        "description": "Array of assigned roles in Accounts array",
+                        "items": {
+                          "properties": {
+                            "Role": {
+                              "description": "Array property in AssignedRoles array"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Accounts array",
+                        "properties": {
+                          "accountName": {
+                            "description": "accountName from RawEntity object in Accounts array"
+                          },
+                          "displayName": {
+                            "description": "dislayName from RawEntity object in Accounts array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Accounts array"
+                          },
+                          "isDomainJoined": {
+                            "description": "isDomainJoined from RawEntity object in Accounts array"
+                          },
+                          "sid": {
+                            "description": "sid from RawEntity object in Accounts array"
+                          },
+                          "upnSuffix": {
+                            "description": "upnSuffix from RawEntity object in Accounts array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "accountEnabled": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "city": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "country": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "department": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "id": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "jobTitle": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "mail": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "manager": {
+                        "description": "Array property in Accounts array",
+                        "properties": {
+                          "@@odata.type": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "id": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "mail": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "userPrincipalName": {
+                            "description": "Array property in Accounts array manager object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "officeLocation": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesDistinguishedName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesDomainName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSamAccountName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSecurityIdentifier": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSyncEnabled": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "state": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "userPrincipalName": {
+                        "description": "Array property in Accounts array"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "AccountsCount": {
+                  "description": "Count of accounts processed by module",
+                  "type": "integer"
+                },
+                "Domains": {
+                  "description": "Array of Domains",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Domains array",
+                        "properties": {
+                          "domainName": {
+                            "description": "domainName from RawEntity object in Domains array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Domains array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "DomainsCount": {
+                  "description": "Count of Domains processed by module",
+                  "type": "integer"
+                },
+                "EntitiesCount": {
+                  "description": "Count of all entities processed by enrichment module",
+                  "type": "integer"
+                },
+                "FileHashes": {
+                  "description": "Array of FileHashes",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in FileHashes array",
+                        "properties": {
+                          "algorithm": {
+                            "description": "algorithm from RawEntity object in FileHashes array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in FileHashes array"
+                          },
+                          "hashValue": {
+                            "description": "hashValue from RawEntity object in FileHashes array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "FileHashesCount": {
+                  "description": "Count of File Hashes processed by module",
+                  "type": "integer"
+                },
+                "Files": {
+                  "description": "Array of Files",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Files array",
+                        "properties": {
+                          "directory": {
+                            "description": "directory from RawEntity object in Files array"
+                          },
+                          "fileName": {
+                            "description": "fileName from RawEntity object in Files array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Files array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "FilesCount": {
+                  "description": "Count of Files processed by module",
+                  "type": "integer"
+                },
+                "Hosts": {
+                  "description": "Array of Hosts",
+                  "items": {
+                    "properties": {
+                      "DnsDomain": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "FQDN": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "Hostname": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Hosts array",
+                        "properties": {
+                          "dnsDomain": {
+                            "description": "dnsDomain from RawEntity object in Hosts array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Hosts array"
+                          },
+                          "hostName": {
+                            "description": "hostName from RawEntity object in Hosts array"
+                          },
+                          "netBiosName": {
+                            "description": "netBiosName from RawEntity object in Hosts array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "HostsCount": {
+                  "description": "Count of Hosts processed by module",
+                  "type": "integer"
+                },
+                "IPs": {
+                  "description": "Array of IP Addresses",
+                  "items": {
+                    "properties": {
+                      "Address": {
+                        "description": "Array property in IPs array"
+                      },
+                      "GeoData": {
+                        "description": "Array object in IPs array",
+                        "properties": {
+                          "asn": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "carrier": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "city": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "cityCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "continent": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "country": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "countryCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "ipAddr": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "ipRoutingType": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "latitude": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "longitude": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "organization": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "organizationType": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "region": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "state": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "stateCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "stateCode": {
+                            "description": "Array property in IPs array GeoData object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in IPs array",
+                        "properties": {
+                          "address": {
+                            "description": "address from RawEntity object in IPs array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in IPs array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "IPsCount": {
+                  "description": "Count of IPs processed by module",
+                  "type": "integer"
+                },
+                "IncidentARMId": {
+                  "description": "The ARM Id of the Azure Sentinel Incident",
+                  "type": "string"
+                },
+                "ModuleVersions": {
+                  "properties": {
+                    "AADRisksModule": {
+                      "type": "string"
+                    },
+                    "BaseModule": {
+                      "type": "string"
+                    },
+                    "FileModule": {
+                      "type": "string"
+                    },
+                    "KQLModule": {
+                      "type": "string"
+                    },
+                    "MCASModule": {
+                      "type": "string"
+                    },
+                    "MDEModule": {
+                      "type": "string"
+                    },
+                    "OOFModule": {
+                      "type": "string"
+                    },
+                    "RelatedAlerts": {
+                      "type": "string"
+                    },
+                    "TIModule": {
+                      "type": "string"
+                    },
+                    "UEBAModule": {
+                      "type": "string"
+                    },
+                    "WatchlistModule": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "URLs": {
+                  "description": "Array of URLs",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in URLs array",
+                        "properties": {
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in URLs array"
+                          },
+                          "url": {
+                            "description": "url from RawEntity object in URLs array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "URLsCount": {
+                  "description": "Count of URLs processed by module",
+                  "type": "integer"
+                },
+                "WorkspaceId": "[REDACTED]"
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        },
+        "Response_-_API_Failure": {
+          "inputs": {
+            "body": {
+              "Error": "@{parameters('PlaybookInternalName')} module failed to execute with status @{coalesce(outputs('HTTP')?['statusCode'],outputs('HTTP_-_Get_Alerts')?['statusCode'],outputs('HTTP_-_Get_Incident')?['statusCode'])}",
+              "PlaybookName": "@{workflow()?['name']}",
+              "PlaybookResourceId": "@{workflow()?['id']}",
+              "PlaybookRunId": "@{workflow()?['run']?['name']}",
+              "PlaybookVersion": "@parameters('PlaybookVersion')",
+              "SourceError": "@coalesce(body('HTTP'),body('HTTP_-_Get_Alerts'),body('HTTP_-_Get_Incident'))"
+            },
+            "statusCode": "@coalesce(outputs('HTTP')?['statusCode'],outputs('HTTP_-_Get_Alerts')?['statusCode'],outputs('HTTP_-_Get_Incident')?['statusCode'])"
+          },
+          "kind": "Http",
+          "runAfter": {
+            "Scope_-_API_Calls": [
+              "Failed"
+            ]
+          },
+          "type": "Response"
+        },
+        "Scope_-_API_Calls": {
+          "actions": {
+            "Compose": {
+              "inputs": "let incidentARMId = '@{body('Parse_JSON')?['IncidentARMId']}';\nlet alertData = @'@{body('Select_-_Alert_Info')}';\nlet relatedRules = @'@{body('HTTP_-_Get_Incident')?['properties']?['relatedAnalyticRuleIds']}';\nlet accountData = @'@{replace(string(body('Select_-_Account_Entities')), '''', '''''')}';\nlet ipData = @'@{replace(string(body('Parse_JSON')?['IPs']), '''', '''''')}';\nlet hostData = @'@{replace(string(body('Parse_JSON')?['Hosts']), '''', '''''')}';\nlet checkAccountEntity = @{triggerBody()?['CheckAccountEntityMatches']};\nlet checkIPEntity = @{triggerBody()?['CheckIPEntityMatches']};\nlet checkHostEntity = @{triggerBody()?['CheckHostEntityMatches']};\nlet lookback = @{triggerBody()?['LookbackInDays']}d;\nlet severityOrder = datatable (AlertSeverity:string, Order:int)['Informational', 1, 'Low', 2, 'Medium', 3, 'High', 4];\nlet isFusionIncident = toscalar(datatable (temp:string)['']\n| extend analyticRules = relatedRules\n| extend fusion = iff(analyticRules has 'BuiltInFusion', true, false)\n| project fusion);\nlet accountEntities = toscalar(datatable(temp:string)['']\n| where checkAccountEntity\n| extend Entities = parse_json(accountData)\n| mv-expand todynamic(Entities)\n| project SamAccountName=Entities.onPremisesSamAccountName, SID=Entities.onPremisesSecurityIdentifier, UPNName=split(Entities.userPrincipalName,'@')[0], Friendly=Entities.friendlyName\n| extend EntityData = pack_array(SamAccountName, SID, UPNName, Friendly)\n| mv-apply EntityData on (where isnotempty(EntityData))\n| summarize EntityData=make_set(EntityData));\nlet ipEntities = toscalar(datatable(temp:string)['']\n| where checkIPEntity\n| extend Entities = parse_json(ipData)\n| mv-expand todynamic(Entities)\n| project IP= coalesce(Entities.Address, Entities.RawEntity.address, Entities.RawEntity.friendlyName)\n| where isnotempty( IP)\n| summarize EntityData=make_set(IP));\nlet hostEntities = toscalar(datatable(temp:string)['']\n| where checkHostEntity\n| extend Entities = parse_json(hostData)\n| mv-expand todynamic(Entities)\n| project FQDN=Entities.FQDN, Hostname=coalesce(Entities.Hostname, Entities.RawEntity.hostName, Entities.RawEntity.friendlyName)\n| extend EntityData = pack_array(FQDN, Hostname)\n| mv-apply EntityData on (where isnotempty(EntityData))\n| summarize EntityData=make_set(EntityData));\nlet currentIncidentAlerts = datatable (temp:string)['']\n| extend alertData = todynamic(alertData)\n| mv-expand alertData\n| project alertData.systemAlertId;\nSecurityAlert \n| where TimeGenerated > ago(lookback) \n| summarize arg_max(TimeGenerated, *) by SystemAlertId \n| where SystemAlertId !in (currentIncidentAlerts) or isFusionIncident\n| mv-expand todynamic(Entities) \n@{triggerBody()?['AlertKQLFilter']}\n| where Entities has_any (accountEntities) or ( Entities has_any (ipEntities) and Entities.Type == \"ip\") or Entities has_any (hostEntities) or (SystemAlertId in (currentIncidentAlerts) and isFusionIncident)\n| extend AccountEntityMatch = iff(Entities has_any (accountEntities), true, false), HostEntityMatch = iff(Entities has_any (hostEntities), true, false), IPEntityMatch = iff(Entities has_any (ipEntities) , true, false) \n| summarize AccountEntityMatch = max(AccountEntityMatch), IPEntityMatch=max(IPEntityMatch),HostEntityMatch=max(HostEntityMatch) by StartTime, DisplayName, AlertSeverity, SystemAlertId, ProviderName, Tactics\n| join kind=leftouter severityOrder on AlertSeverity\n| sort by Order desc\n| project-away Order, AlertSeverity1",
+              "runAfter": {
+                "Select_-_Alert_Info": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose"
+            },
+            "HTTP": {
+              "inputs": {
+                "authentication": {
+                  "audience": "[REDACTED_URL]",
+                  "type": "ManagedServiceIdentity"
+                },
+                "body": {
+                  "query": "@{outputs('Compose')}",
+                  "timespan": "P@{triggerBody()?['LookbackInDays']}D"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['WorkspaceId']}/query"
+              },
+              "runAfter": {
+                "Compose": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "HTTP_-_Get_Alerts": {
+              "inputs": {
+                "authentication": {
+                  "type": "ManagedServiceIdentity"
+                },
+                "method": "POST",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['IncidentARMId']}/alerts?api-version=2021-10-01"
+              },
+              "runAfter": {
+                "Set_incidentTactics": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "HTTP_-_Get_Incident": {
+              "inputs": {
+                "authentication": {
+                  "type": "ManagedServiceIdentity"
+                },
+                "method": "GET",
+                "uri": "[REDACTED_URL]'Parse_JSON')?['IncidentARMId']}?api-version=2021-10-01"
+              },
+              "runAfter": {
+                "Select_-_Account_Entities": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Http"
+            },
+            "Select_-_Account_Entities": {
+              "inputs": {
+                "from": "@body('Parse_JSON')?['Accounts']",
+                "select": {
+                  "friendlyName": "@item()?['RawEntity']?['friendlyName']",
+                  "onPremisesSamAccountName": "@item()?['onPremisesSamAccountName']",
+                  "onPremisesSecurityIdentifier": "@item()?['onPremisesSecurityIdentifier']",
+                  "userPrincipalName": "@item()?['userPrincipalName']"
+                }
+              },
+              "type": "Select"
+            },
+            "Select_-_Alert_Info": {
+              "inputs": {
+                "from": "@body('HTTP_-_Get_Alerts')?['value']",
+                "select": {
+                  "systemAlertId": "@item()?['properties']?['systemAlertId']",
+                  "tactics": "@item()?['properties']?['tactics']"
+                }
+              },
+              "runAfter": {
+                "HTTP_-_Get_Alerts": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Select"
+            },
+            "Set_incidentTactics": {
+              "inputs": {
+                "name": "incidentTactics",
+                "value": "@body('HTTP_-_Get_Incident')?['properties']?['additionalData']?['tactics']"
+              },
+              "runAfter": {
+                "HTTP_-_Get_Incident": [
+                  "Succeeded"
+                ]
+              },
+              "type": "SetVariable"
+            }
+          },
+          "runAfter": {
+            "Initialize_relatedTacticsStr": [
+              "Succeeded"
+            ]
+          },
+          "type": "Scope"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "RelatedAlerts",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.3.0",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "triage": {
+          "inputs": {
+            "schema": {
+              "properties": {
+                "AddIncidentComments": {
+                  "title": "Add comments to the incident",
+                  "type": "boolean"
+                },
+                "AddIncidentTask": {
+                  "description": "Add a task to the Sentinel Incident",
+                  "type": "boolean"
+                },
+                "AlertKQLFilter": {
+                  "description": "A KQL filter to remove alerts from the result set",
+                  "type": "string"
+                },
+                "CheckAccountEntityMatches": {
+                  "title": "Match Alerts on Account Entities",
+                  "type": "boolean"
+                },
+                "CheckHostEntityMatches": {
+                  "title": "Match Alerts on Host Entities",
+                  "type": "boolean"
+                },
+                "CheckIPEntityMatches": {
+                  "title": "Match Alerts on IP Entities",
+                  "type": "boolean"
+                },
+                "Entities": {
+                  "description": "Click here and select the Body object from the Base-Module output in the Dynamic content menu",
+                  "title": "Base Module Body",
+                  "type": "array"
+                },
+                "IncidentTaskInstructions": {
+                  "description": "Instructions to include the the Incident task if created",
+                  "type": "string"
+                },
+                "LookbackInDays": {
+                  "description": "Enter a value between 1 and 90",
+                  "maximum": 90,
+                  "minimum": 1,
+                  "title": "Lookback period in days",
+                  "type": "integer"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Get-RelatedAlerts",
+            "connectionName": "azuresentinel-Get-RelatedAlerts",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/eastus/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584397235558605422"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

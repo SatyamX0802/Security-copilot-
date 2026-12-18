@@ -1,0 +1,725 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Run-Playbook",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Run-Playbook",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-10-31T04:26:07.2524807Z",
+    "createdTime": "2025-10-31T03:29:50.8369241Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Condition_-_Comment": {
+          "actions": {
+            "Add_comment_to_incident_(V3)": {
+              "inputs": {
+                "body": {
+                  "incidentArmId": "@body('Parse_JSON')?['IncidentARMId']",
+                  "message": "<p>@{variables('incidentComment')}<br>\n</p>"
+                },
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/Incidents/Comment"
+              },
+              "runAfter": {},
+              "type": "ApiConnection"
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@triggerBody()?['AddIncidentComments']",
+                  true
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Set_Success_Comment": [
+              "Succeeded",
+              "Skipped"
+            ],
+            "Set_variable_-_responseCode": [
+              "Succeeded",
+              "Skipped"
+            ]
+          },
+          "type": "If"
+        },
+        "HTTP_-_Run_Playbook": {
+          "inputs": {
+            "authentication": {
+              "audience": "[REDACTED_URL]",
+              "type": "ManagedServiceIdentity"
+            },
+            "body": {
+              "logicAppsResourceId": "@{triggerBody()?['LogicAppResourceId']}",
+              "tenantId": "[REDACTED]"
+            },
+            "method": "POST",
+            "queries": {
+              "api-version": "2022-07-01-preview"
+            },
+            "uri": "[REDACTED_URL]'Parse_JSON')?['IncidentARMId']}/runPlaybook"
+          },
+          "runAfter": {
+            "Initialize_variable_-_responseCode": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http"
+        },
+        "Initialize_variable_-_incidentComment": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "incidentComment",
+                "type": "string"
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_JSON": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_-_responseCode": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "responseCode",
+                "type": "integer",
+                "value": 200
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_-_incidentComment": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_JSON": {
+          "inputs": {
+            "content": "@triggerBody()?['Entities']",
+            "schema": {
+              "properties": {
+                "Accounts": {
+                  "description": "Array of User Accounts",
+                  "items": {
+                    "properties": {
+                      "AssignedRoles": {
+                        "description": "Array of assigned roles in Accounts array",
+                        "items": {
+                          "properties": {
+                            "Role": {
+                              "description": "Array property in AssignedRoles array"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Accounts array",
+                        "properties": {
+                          "accountName": {
+                            "description": "accountName from RawEntity object in Accounts array"
+                          },
+                          "displayName": {
+                            "description": "dislayName from RawEntity object in Accounts array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Accounts array"
+                          },
+                          "isDomainJoined": {
+                            "description": "isDomainJoined from RawEntity object in Accounts array"
+                          },
+                          "sid": {
+                            "description": "sid from RawEntity object in Accounts array"
+                          },
+                          "upnSuffix": {
+                            "description": "upnSuffix from RawEntity object in Accounts array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "accountEnabled": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "city": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "country": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "department": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "id": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "jobTitle": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "mail": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "manager": {
+                        "description": "Array property in Accounts array",
+                        "properties": {
+                          "@@odata.type": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "id": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "mail": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "userPrincipalName": {
+                            "description": "Array property in Accounts array manager object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "officeLocation": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesDistinguishedName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesDomainName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSamAccountName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSecurityIdentifier": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSyncEnabled": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "state": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "userPrincipalName": {
+                        "description": "Array property in Accounts array"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "AccountsCount": {
+                  "description": "Count of accounts processed by module",
+                  "type": "integer"
+                },
+                "Domains": {
+                  "description": "Array of Domains",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Domains array",
+                        "properties": {
+                          "domainName": {
+                            "description": "domainName from RawEntity object in Domains array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Domains array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "DomainsCount": {
+                  "description": "Count of Domains processed by module",
+                  "type": "integer"
+                },
+                "EntitiesCount": {
+                  "description": "Count of all entities processed by enrichment module",
+                  "type": "integer"
+                },
+                "FileHashes": {
+                  "description": "Array of FileHashes",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in FileHashes array",
+                        "properties": {
+                          "algorithm": {
+                            "description": "algorithm from RawEntity object in FileHashes array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in FileHashes array"
+                          },
+                          "hashValue": {
+                            "description": "hashValue from RawEntity object in FileHashes array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "FileHashesCount": {
+                  "description": "Count of File Hashes processed by module",
+                  "type": "integer"
+                },
+                "Files": {
+                  "description": "Array of Files",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Files array",
+                        "properties": {
+                          "directory": {
+                            "description": "directory from RawEntity object in Files array"
+                          },
+                          "fileName": {
+                            "description": "fileName from RawEntity object in Files array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Files array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "FilesCount": {
+                  "description": "Count of Files processed by module",
+                  "type": "integer"
+                },
+                "Hosts": {
+                  "description": "Array of Hosts",
+                  "items": {
+                    "properties": {
+                      "DnsDomain": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "FQDN": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "Hostname": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Hosts array",
+                        "properties": {
+                          "dnsDomain": {
+                            "description": "dnsDomain from RawEntity object in Hosts array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Hosts array"
+                          },
+                          "hostName": {
+                            "description": "hostName from RawEntity object in Hosts array"
+                          },
+                          "netBiosName": {
+                            "description": "netBiosName from RawEntity object in Hosts array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "HostsCount": {
+                  "description": "Count of Hosts processed by module",
+                  "type": "integer"
+                },
+                "IPs": {
+                  "description": "Array of IP Addresses",
+                  "items": {
+                    "properties": {
+                      "Address": {
+                        "description": "Array property in IPs array"
+                      },
+                      "GeoData": {
+                        "description": "Array object in IPs array",
+                        "properties": {
+                          "asn": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "carrier": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "city": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "cityCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "continent": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "country": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "countryCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "ipAddr": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "ipRoutingType": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "latitude": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "longitude": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "organization": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "organizationType": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "region": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "state": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "stateCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "stateCode": {
+                            "description": "Array property in IPs array GeoData object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in IPs array",
+                        "properties": {
+                          "address": {
+                            "description": "address from RawEntity object in IPs array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in IPs array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "IPsCount": {
+                  "description": "Count of IPs processed by module",
+                  "type": "integer"
+                },
+                "IncidentARMId": {
+                  "description": "The ARM Id of the Azure Sentinel Incident",
+                  "type": "string"
+                },
+                "URLs": {
+                  "description": "Array of URLs",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in URLs array",
+                        "properties": {
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in URLs array"
+                          },
+                          "url": {
+                            "description": "url from RawEntity object in URLs array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "URLsCount": {
+                  "description": "Count of URLs processed by module",
+                  "type": "integer"
+                },
+                "WorkspaceId": "[REDACTED]"
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        },
+        "Response": {
+          "inputs": {
+            "body": "@body('HTTP_-_Run_Playbook')",
+            "statusCode": "@variables('responseCode')"
+          },
+          "kind": "Http",
+          "runAfter": {
+            "Condition_-_Comment": [
+              "Succeeded"
+            ]
+          },
+          "type": "Response"
+        },
+        "Set_Failure_Comment": {
+          "inputs": {
+            "name": "incidentComment",
+            "value": "The Playbook @{triggerBody()?['PlaybookName']} failed to start on this incident."
+          },
+          "runAfter": {
+            "HTTP_-_Run_Playbook": [
+              "Failed"
+            ]
+          },
+          "type": "SetVariable"
+        },
+        "Set_Success_Comment": {
+          "inputs": {
+            "name": "incidentComment",
+            "value": "The Playbook @{triggerBody()?['PlaybookName']} was successfully started on this incident by the Microsoft Sentinel Triage AssistanT (STAT)"
+          },
+          "runAfter": {
+            "HTTP_-_Run_Playbook": [
+              "Succeeded"
+            ]
+          },
+          "type": "SetVariable"
+        },
+        "Set_variable_-_responseCode": {
+          "inputs": {
+            "name": "responseCode",
+            "value": 500
+          },
+          "runAfter": {
+            "Set_Failure_Comment": [
+              "Succeeded"
+            ]
+          },
+          "type": "SetVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "RunPlaybook",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.0.1",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "triage": {
+          "inputs": {
+            "schema": {
+              "properties": {
+                "AddIncidentComments": {
+                  "title": "Add comments to the incident",
+                  "type": "boolean"
+                },
+                "Entities": {
+                  "description": "Click here and select the Body object from the Base-Module output in the Dynamic content menu",
+                  "title": "Base Module Body",
+                  "type": "array"
+                },
+                "LogicAppResourceId": {
+                  "title": "resourceId of the Logic App to execute",
+                  "type": "string"
+                },
+                "PlaybookName": {
+                  "title": "Friendly name for the Playbook to run",
+                  "type": "string"
+                },
+                "TenantId": "[REDACTED]"
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Run-Playbook",
+            "connectionName": "azuresentinel-Run-Playbook",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584397221182348720"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

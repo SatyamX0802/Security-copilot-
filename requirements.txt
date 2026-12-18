@@ -1,0 +1,14 @@
+fastapi==0.168.1
+uvicorn==0.54.0
+pydantic==2.13.5
+pydantic-settings==2.16.4
+httpx==0.29.0
+PyJWT[crypto]==2.15.0
+psycopg[binary]==3.3.10
+psycopg-pool==3.3.4
+google-genai==3.11.1
+google-auth==2.63.7
+requests==2.34.2
+pypdf==6.17.0
+python-docx==1.2.0
+beautifulsoup4==4.15.0

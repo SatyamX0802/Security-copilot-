@@ -1,0 +1,489 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/VT_Incident_Enrichment",
+  "location": "northcentralus",
+  "name": "VT_Incident_Enrichment",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-06-24T11:48:20.8867298Z",
+    "createdTime": "2026-06-24T09:56:10.9474071Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Compose_VT_Response": {
+          "inputs": "@coalesce(body('HTTP_IP'), body('HTTP_Domain'), body('HTTP_Hash'), body('HTTP_URL'))",
+          "runAfter": {
+            "Switch_On_Type": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Condition_Success": {
+          "actions": {
+            "Response_Success": {
+              "inputs": {
+                "body": {
+                  "ioc": "@variables('ioc')",
+                  "raw": "@outputs('Compose_VT_Response')",
+                  "summary": {
+                    "harmless": "@outputs('Compose_VT_Response')?['data']?['attributes']?['last_analysis_stats']?['harmless']",
+                    "malicious": "@outputs('Compose_VT_Response')?['data']?['attributes']?['last_analysis_stats']?['malicious']",
+                    "reputation": "@outputs('Compose_VT_Response')?['data']?['attributes']?['reputation']",
+                    "suspicious": "@outputs('Compose_VT_Response')?['data']?['attributes']?['last_analysis_stats']?['suspicious']",
+                    "undetected": "@outputs('Compose_VT_Response')?['data']?['attributes']?['last_analysis_stats']?['undetected']"
+                  },
+                  "type": "@variables('iocType')"
+                },
+                "headers": {
+                  "Content-Type": "application/json"
+                },
+                "statusCode": 200
+              },
+              "kind": "Http",
+              "type": "Response"
+            }
+          },
+          "else": {
+            "actions": {
+              "Response_Failure": {
+                "inputs": {
+                  "body": {
+                    "error": "VirusTotal API call failed or returned no analysis data.",
+                    "ioc": "@variables('ioc')",
+                    "raw": "@outputs('Compose_VT_Response')",
+                    "type": "@variables('iocType')"
+                  },
+                  "headers": {
+                    "Content-Type": "application/json"
+                  },
+                  "statusCode": 502
+                },
+                "kind": "Http",
+                "type": "Response"
+              }
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "not": {
+                  "equals": [
+                    "@outputs('Compose_VT_Response')",
+                    null
+                  ]
+                }
+              },
+              {
+                "contains": [
+                  "@string(outputs('Compose_VT_Response'))",
+                  "last_analysis_stats"
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "Compose_VT_Response": [
+              "Succeeded",
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "If"
+        },
+        "Encode_URL_IOC": {
+          "inputs": "@replace(replace(replace(base64(variables('ioc')),'+','-'),'/','_'),'=','')",
+          "runAfter": {
+            "Init_Type": [
+              "Succeeded"
+            ]
+          },
+          "type": "Compose"
+        },
+        "Init_Type": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "ioc",
+                "type": "String",
+                "value": "@{body('Parse_Body')?['ioc']}"
+              },
+              {
+                "name": "iocType",
+                "type": "String",
+                "value": "@{toLower(body('Parse_Body')?['type'])}"
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_Body": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_Body": {
+          "inputs": {
+            "content": "@if(equals(string(triggerBody()), string(triggerBody())), if(startsWith(string(triggerBody()), '{'), json(string(triggerBody())), triggerBody()), triggerBody())",
+            "schema": {
+              "properties": {
+                "body": {
+                  "type": "string"
+                },
+                "headers": {
+                  "properties": {
+                    "Accept": {
+                      "type": "string"
+                    },
+                    "CLIENT-IP": {
+                      "type": "string"
+                    },
+                    "Content-Length": {
+                      "type": "string"
+                    },
+                    "Content-Type": {
+                      "type": "string"
+                    },
+                    "DISGUISED-HOST": {
+                      "type": "string"
+                    },
+                    "Host": {
+                      "type": "string"
+                    },
+                    "Max-Forwards": {
+                      "type": "string"
+                    },
+                    "User-Agent": {
+                      "type": "string"
+                    },
+                    "WAS-DEFAULT-HOSTNAME": {
+                      "type": "string"
+                    },
+                    "X-ARR-LOG-ID": {
+                      "type": "string"
+                    },
+                    "X-ARR-SSL": {
+                      "type": "string"
+                    },
+                    "X-AppService-Proto": {
+                      "type": "string"
+                    },
+                    "X-Azure-JA4-Fingerprint": {
+                      "type": "string"
+                    },
+                    "X-Forwarded-For": {
+                      "type": "string"
+                    },
+                    "X-Forwarded-Proto": {
+                      "type": "string"
+                    },
+                    "X-Forwarded-TlsVersion": {
+                      "type": "string"
+                    },
+                    "X-Original-URL": {
+                      "type": "string"
+                    },
+                    "X-SITE-DEPLOYMENT-ID": {
+                      "type": "string"
+                    },
+                    "X-WAWS-Unencoded-URL": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        },
+        "Switch_On_Type": {
+          "cases": {
+            "Case_Domain": {
+              "actions": {
+                "HTTP_Domain": {
+                  "inputs": {
+                    "headers": {
+                      "x-apikey": "[REDACTED]"
+                    },
+                    "method": "GET",
+                    "retryPolicy": {
+                      "count": 2,
+                      "interval": "PT5S",
+                      "type": "exponential"
+                    },
+                    "uri": "[REDACTED_URL]'ioc')}"
+                  },
+                  "limit": {
+                    "timeout": "PT30S"
+                  },
+                  "type": "Http"
+                }
+              },
+              "case": "domain"
+            },
+            "Case_Hash": {
+              "actions": {
+                "HTTP_Hash": {
+                  "inputs": {
+                    "headers": {
+                      "x-apikey": "[REDACTED]"
+                    },
+                    "method": "GET",
+                    "retryPolicy": {
+                      "count": 2,
+                      "interval": "PT5S",
+                      "type": "exponential"
+                    },
+                    "uri": "[REDACTED_URL]'ioc')}"
+                  },
+                  "limit": {
+                    "timeout": "PT30S"
+                  },
+                  "type": "Http"
+                }
+              },
+              "case": "hash"
+            },
+            "Case_IP": {
+              "actions": {
+                "HTTP_IP": {
+                  "inputs": {
+                    "headers": {
+                      "x-apikey": "[REDACTED]"
+                    },
+                    "method": "GET",
+                    "retryPolicy": {
+                      "count": 2,
+                      "interval": "PT5S",
+                      "type": "exponential"
+                    },
+                    "uri": "[REDACTED_URL]'ioc')}"
+                  },
+                  "limit": {
+                    "timeout": "PT30S"
+                  },
+                  "type": "Http"
+                }
+              },
+              "case": "ip"
+            },
+            "Case_URL": {
+              "actions": {
+                "HTTP_URL": {
+                  "inputs": {
+                    "headers": {
+                      "x-apikey": "[REDACTED]"
+                    },
+                    "method": "GET",
+                    "retryPolicy": {
+                      "count": 2,
+                      "interval": "PT5S",
+                      "type": "exponential"
+                    },
+                    "uri": "[REDACTED_URL]'Encode_URL_IOC')}"
+                  },
+                  "limit": {
+                    "timeout": "PT30S"
+                  },
+                  "type": "Http"
+                }
+              },
+              "case": "url"
+            }
+          },
+          "default": {
+            "actions": {
+              "Response_BadType": {
+                "inputs": {
+                  "body": {
+                    "error": "Invalid 'type'. Allowed values: ip | domain | url | hash",
+                    "received_type": "@variables('iocType')"
+                  },
+                  "headers": {
+                    "Content-Type": "application/json"
+                  },
+                  "statusCode": 400
+                },
+                "kind": "Http",
+                "type": "Response"
+              }
+            }
+          },
+          "expression": "@variables('iocType')",
+          "runAfter": {
+            "Encode_URL_IOC": [
+              "Succeeded"
+            ]
+          },
+          "type": "Switch"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "metadata": {
+        "notes": {}
+      },
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "VT_API_KEY": "[REDACTED]"
+      },
+      "triggers": {
+        "manual": {
+          "inputs": {
+            "schema": {
+              "properties": {
+                "ioc": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": [
+                    "ip",
+                    "domain",
+                    "url",
+                    "hash"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ioc",
+                "type"
+              ],
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.162.126.4"
+          },
+          {
+            "address": "52.162.242.161"
+          },
+          {
+            "address": "52.162.107.160/28"
+          },
+          {
+            "address": "52.162.111.192/27"
+          },
+          {
+            "address": "20.51.4.192/27"
+          },
+          {
+            "address": "20.51.4.224/28"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "20.98.61.245"
+          },
+          {
+            "address": "172.183.50.180"
+          },
+          {
+            "address": "172.183.52.146"
+          },
+          {
+            "address": "172.183.51.138"
+          },
+          {
+            "address": "172.183.48.31"
+          },
+          {
+            "address": "172.183.48.9"
+          },
+          {
+            "address": "172.183.48.234"
+          },
+          {
+            "address": "40.116.65.34"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "52.162.177.30"
+          },
+          {
+            "address": "23.101.167.207"
+          },
+          {
+            "address": "20.80.33.190"
+          },
+          {
+            "address": "20.88.47.77"
+          },
+          {
+            "address": "172.183.51.180"
+          },
+          {
+            "address": "40.116.65.125"
+          },
+          {
+            "address": "20.88.51.31"
+          },
+          {
+            "address": "40.116.66.226"
+          },
+          {
+            "address": "40.116.64.218"
+          },
+          {
+            "address": "20.88.55.77"
+          },
+          {
+            "address": "172.183.49.208"
+          },
+          {
+            "address": "20.102.251.70"
+          },
+          {
+            "address": "20.102.255.252"
+          },
+          {
+            "address": "20.88.49.23"
+          },
+          {
+            "address": "172.183.50.30"
+          },
+          {
+            "address": "20.88.49.21"
+          },
+          {
+            "address": "20.102.255.209"
+          },
+          {
+            "address": "172.183.48.255"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {}
+      },
+      "VT_API_KEY": "[REDACTED]"
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584193051846072317"
+  },
+  "tags": {},
+  "type": "Microsoft.Logic/workflows"
+}

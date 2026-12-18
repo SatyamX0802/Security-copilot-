@@ -1,0 +1,3 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["db: requires a PostgreSQL database with pgvector (set TEST_DATABASE_URL)"]

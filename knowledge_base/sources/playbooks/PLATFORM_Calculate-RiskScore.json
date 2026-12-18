@@ -1,0 +1,2298 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Calculate-RiskScore",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Calculate-RiskScore",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2025-12-18T08:38:33.0080789Z",
+    "createdTime": "2025-10-31T03:33:19.5963687Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Condition": {
+          "actions": {
+            "Condition_-_Add_Comments": {
+              "actions": {
+                "Add_comment_to_incident_(V3)": {
+                  "inputs": {
+                    "body": {
+                      "incidentArmId": "@body('Parse_JSON')?['IncidentARMId']",
+                      "message": "<p>The calculated risk score for this incident is @{variables('scoreTotal')}.<br>\n@{body('Detailed_Results_Table')}</p>"
+                    },
+                    "host": {
+                      "connection": {
+                        "name": "@parameters('$connections')['azuresentinel']['connectionId']"
+                      }
+                    },
+                    "method": "post",
+                    "path": "/Incidents/Comment"
+                  },
+                  "runAfter": {
+                    "Detailed_Results_Table": [
+                      "Succeeded"
+                    ]
+                  },
+                  "type": "ApiConnection"
+                },
+                "Detailed_Results_Table": {
+                  "inputs": {
+                    "format": "HTML",
+                    "from": "@variables('DetailedResults')"
+                  },
+                  "type": "Table"
+                }
+              },
+              "else": {
+                "actions": {}
+              },
+              "expression": {
+                "and": [
+                  {
+                    "equals": [
+                      "@triggerBody()?['AddIncidentComments']",
+                      true
+                    ]
+                  }
+                ]
+              },
+              "runAfter": {
+                "DEBUG_-_Final_Score": [
+                  "Succeeded"
+                ]
+              },
+              "type": "If"
+            },
+            "DEBUG_-_Final_Score": {
+              "inputs": "@variables('scoreTotal')",
+              "trackedProperties": {
+                "TotalScore": "@action()['outputs']"
+              },
+              "type": "Compose"
+            },
+            "Response_-_Success": {
+              "inputs": {
+                "body": {
+                  "DetailedResults": "@variables('DetailedResults')",
+                  "TotalScore": "@variables('scoreTotal')"
+                },
+                "statusCode": 200
+              },
+              "kind": "Http",
+              "runAfter": {
+                "Condition_-_Add_Comments": [
+                  "Succeeded",
+                  "Failed"
+                ]
+              },
+              "type": "Response"
+            }
+          },
+          "else": {
+            "actions": {
+              "Response_-_Unsupported_Module": {
+                "inputs": {
+                  "body": {
+                    "Error": "@{parameters('PlaybookInternalName')} failed to execute. Data from an unsupported module was submitted for scoring.",
+                    "PlaybookName": "@{workflow()?['name']}",
+                    "PlaybookResourceId": "@{workflow()?['id']}",
+                    "PlaybookRunId": "@{workflow()?['run']?['name']}",
+                    "PlaybookVersion": "@parameters('PlaybookVersion')"
+                  },
+                  "statusCode": 400
+                },
+                "kind": "Http",
+                "type": "Response"
+              },
+              "Terminate": {
+                "inputs": {
+                  "runStatus": "Failed"
+                },
+                "runAfter": {
+                  "Response_-_Unsupported_Module": [
+                    "Succeeded"
+                  ]
+                },
+                "type": "Terminate"
+              }
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@variables('invalidModule')",
+                  false
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "For_each": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "For_each": {
+          "actions": {
+            "DEBUG_-_Show_Item": {
+              "inputs": "@item()",
+              "type": "Compose"
+            },
+            "Label": {
+              "inputs": "@coalesce(items('For_each')?['ScoreLabel'],items('For_each')?['ModuleBody']?['ModuleName'],'Missing Score Label')",
+              "runAfter": {
+                "DEBUG_-_Show_Item": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose"
+            },
+            "Multiplier": {
+              "inputs": "@coalesce(items('For_each')?['ScoreMultiplier'], 1)",
+              "runAfter": {
+                "DEBUG_-_Show_Item": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose"
+            },
+            "ScorePerItem": {
+              "inputs": "@coalesce(items('For_each')?['ScorePerItem'], true)",
+              "runAfter": {
+                "DEBUG_-_Show_Item": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Compose"
+            },
+            "Switch_by_Module": {
+              "cases": {
+                "Case_-_AADRisksModule": {
+                  "actions": {
+                    "If_-_AAD_Users_Found": {
+                      "actions": {
+                        "AADRisks_-_ScorePerItem": {
+                          "actions": {
+                            "For_each_aad_risk": {
+                              "actions": {
+                                "Switch_on_AADRisk_level": {
+                                  "cases": {
+                                    "Case_-_high": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_high": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": "@mul(10, outputs('Multiplier'))",
+                                              "ScoreSource": "@{outputs('Label')} - @{items('For_each_aad_risk')['UserPrincipalName']}"
+                                            }
+                                          },
+                                          "runAfter": {
+                                            "Increment_scoreTotal_-_high": [
+                                              "Succeeded"
+                                            ]
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        },
+                                        "Increment_scoreTotal_-_high": {
+                                          "inputs": {
+                                            "name": "scoreTotal",
+                                            "value": "@mul(10, outputs('Multiplier'))"
+                                          },
+                                          "type": "IncrementVariable"
+                                        }
+                                      },
+                                      "case": "high"
+                                    },
+                                    "Case_-_low": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_low": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": "@mul(3, outputs('Multiplier'))",
+                                              "ScoreSource": "@{outputs('Label')} - @{item()['UserPrincipalName']}"
+                                            }
+                                          },
+                                          "runAfter": {
+                                            "Increment_scoreTotal_-_low": [
+                                              "Succeeded"
+                                            ]
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        },
+                                        "Increment_scoreTotal_-_low": {
+                                          "inputs": {
+                                            "name": "scoreTotal",
+                                            "value": "@mul(3, outputs('Multiplier'))"
+                                          },
+                                          "type": "IncrementVariable"
+                                        }
+                                      },
+                                      "case": "low"
+                                    },
+                                    "Case_-_medium": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_medium": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": "@mul(5, outputs('Multiplier'))",
+                                              "ScoreSource": "@{outputs('Label')} - @{item()['UserPrincipalName']}"
+                                            }
+                                          },
+                                          "runAfter": {
+                                            "Increment_scoreTotal_-_medium": [
+                                              "Succeeded"
+                                            ]
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        },
+                                        "Increment_scoreTotal_-_medium": {
+                                          "inputs": {
+                                            "name": "scoreTotal",
+                                            "value": "@mul(5, outputs('Multiplier'))"
+                                          },
+                                          "type": "IncrementVariable"
+                                        }
+                                      },
+                                      "case": "medium"
+                                    },
+                                    "Case_-_none": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_none": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": 0,
+                                              "ScoreSource": "@{outputs('Label')} - @{items('For_each_aad_risk')['UserPrincipalName']}"
+                                            }
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        }
+                                      },
+                                      "case": "none"
+                                    }
+                                  },
+                                  "default": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_Unknown": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": 0,
+                                            "ScoreSource": "@{outputs('Label')} - Unknown Risk Level: @{item()['UserRiskLevel']}"
+                                          }
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      }
+                                    }
+                                  },
+                                  "expression": "@toLower(item()['UserRiskLevel'])",
+                                  "type": "Switch"
+                                }
+                              },
+                              "foreach": "@items('For_each')['ModuleBody']['DetailedResults']",
+                              "type": "Foreach"
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Switch_-_Highest_Risk": {
+                                "cases": {
+                                  "Case_-_high-1": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_high_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(10, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_high_-_single": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_high_-_single": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(10, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    },
+                                    "case": "high"
+                                  },
+                                  "Case_-_low-1": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_low_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(3, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_low_-_single": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_low_-_single": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(3, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    },
+                                    "case": "low"
+                                  },
+                                  "Case_-_medium-1": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_medium_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(5, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_medium_-_single": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_medium_-_single": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(5, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    },
+                                    "case": "medium"
+                                  },
+                                  "Case_-_none-1": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_none_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": 0,
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      }
+                                    },
+                                    "case": "none"
+                                  }
+                                },
+                                "default": {
+                                  "actions": {
+                                    "Append_to_DetailedResults_-_unknown_-_single": {
+                                      "inputs": {
+                                        "name": "DetailedResults",
+                                        "value": {
+                                          "Score": 0,
+                                          "ScoreSource": "@{outputs('Label')} - Unknown Risk Level: @{items('For_each')['ModuleBody']?['HighestRiskLevel']}"
+                                        }
+                                      },
+                                      "type": "AppendToArrayVariable"
+                                    }
+                                  }
+                                },
+                                "expression": "@toLower(items('For_each')['ModuleBody']?['HighestRiskLevel'])",
+                                "type": "Switch"
+                              }
+                            }
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "equals": [
+                                  "@outputs('ScorePerItem')",
+                                  true
+                                ]
+                              }
+                            ]
+                          },
+                          "type": "If"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_DetailedResults_-_No_AAD_Users": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": 0,
+                                "ScoreSource": "@{outputs('Label')} - No User Entities"
+                              }
+                            },
+                            "type": "AppendToArrayVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@items('For_each')['ModuleBody']['AnalyzedEntities']",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "AADRisksModule"
+                },
+                "Case_-_Custom": {
+                  "actions": {
+                    "For_each_custom_score": {
+                      "actions": {
+                        "Check_for_Score": {
+                          "actions": {
+                            "Append_to_DetailedResults_-_Custom": {
+                              "inputs": {
+                                "name": "DetailedResults",
+                                "value": {
+                                  "Score": "@mul(int(item()?['Score']), outputs('Multiplier'))",
+                                  "ScoreSource": "@{items('For_each_custom_score')?['ScoreLabel']}"
+                                }
+                              },
+                              "runAfter": {
+                                "Increment_scoreTotal_-_Custom": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "AppendToArrayVariable"
+                            },
+                            "Increment_scoreTotal_-_Custom": {
+                              "inputs": {
+                                "name": "scoreTotal",
+                                "value": "@mul(int(item()?['Score']), outputs('Multiplier'))"
+                              },
+                              "type": "IncrementVariable"
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "equals": [
+                                  "@if(equals(item()?['Score'], null), false, true)",
+                                  true
+                                ]
+                              },
+                              {
+                                "equals": [
+                                  "@isInt(string(item()?['Score']))",
+                                  true
+                                ]
+                              }
+                            ]
+                          },
+                          "type": "If"
+                        }
+                      },
+                      "foreach": "@item()['ModuleBody']?['ScoringData']",
+                      "type": "Foreach"
+                    }
+                  },
+                  "case": "Custom"
+                },
+                "Case_-_FileModule": {
+                  "actions": {
+                    "Hash_Threats": {
+                      "actions": {
+                        "Append_to_DetailedResults_-_Threat_Hash": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": "@mul(mul(item()['ModuleBody']['HashesLinkedToThreatCount'],10),outputs('Multiplier'))",
+                              "ScoreSource": "@{outputs('Label')} - Hash linked to threat"
+                            }
+                          },
+                          "runAfter": {
+                            "Increment_scoreTotal_-_Threat_Hash": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "AppendToArrayVariable"
+                        },
+                        "Increment_scoreTotal_-_Threat_Hash": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@mul(mul(item()['ModuleBody']['HashesLinkedToThreatCount'],10),outputs('Multiplier'))"
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@item()['ModuleBody']['HashesLinkedToThreatCount']",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    },
+                    "Invalid_Signature": {
+                      "actions": {
+                        "Append_to_DetailedResults_-_Invalid_Signature": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": "@mul(mul(item()['ModuleBody']['HashesInvalidSignatureCount'],5),outputs('Multiplier'))",
+                              "ScoreSource": "@{outputs('Label')} - Invalid Signatures"
+                            }
+                          },
+                          "runAfter": {
+                            "Increment_scoreTotal_-_Invalid_Signature": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "AppendToArrayVariable"
+                        },
+                        "Increment_scoreTotal_-_Invalid_Signature": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@mul(mul(item()['ModuleBody']['HashesInvalidSignatureCount'],5),outputs('Multiplier'))"
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@item()['ModuleBody']['HashesInvalidSignatureCount']",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "runAfter": {
+                        "Hash_Threats": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If"
+                    },
+                    "No_Threats": {
+                      "actions": {
+                        "Append_to_array_-_No_File_Threats": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": 0,
+                              "ScoreSource": "@{outputs('Label')} - No file threats found"
+                            }
+                          },
+                          "type": "AppendToArrayVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "equals": [
+                              "@items('For_each')['ModuleBody']['HashesInvalidSignatureCount']",
+                              0
+                            ]
+                          },
+                          {
+                            "equals": [
+                              "@items('For_each')['ModuleBody']['HashesLinkedToThreatCount']",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "runAfter": {
+                        "Invalid_Signature": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "FileModule"
+                },
+                "Case_-_KQL": {
+                  "actions": {
+                    "If_-_KQL_Results_Found": {
+                      "actions": {
+                        "Append_to_DetailedResults_-_KQL": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": "@if(outputs('ScorePerItem'), mul(mul(5, item()['ModuleBody']['ResultsCount']),outputs('Multiplier')), mul(5, outputs('Multiplier')))",
+                              "ScoreSource": "@{outputs('Label')}"
+                            }
+                          },
+                          "runAfter": {
+                            "Increment_scoreTotal_-_KQL": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "AppendToArrayVariable"
+                        },
+                        "Increment_scoreTotal_-_KQL": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@if(outputs('ScorePerItem'), mul(mul(5, item()['ModuleBody']['ResultsCount']),outputs('Multiplier')), mul(5, outputs('Multiplier')))"
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_DetailedResults_-_No_KQL": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": 0,
+                                "ScoreSource": "@{outputs('Label')}"
+                              }
+                            },
+                            "type": "AppendToArrayVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@item()['ModuleBody']['ResultsCount']",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "KQLModule"
+                },
+                "Case_-_MCASModule": {
+                  "actions": {
+                    "Append_to_DetailedResults_-_MCAS": {
+                      "inputs": {
+                        "name": "DetailedResults",
+                        "value": {
+                          "Score": "@if(outputs('ScorePerItem'), mul(mul(10, item()['ModuleBody']['AboveThreholdCount']),outputs('Multiplier')), if(greater(item()['ModuleBody']['AboveThreholdCount'],0),mul(10, outputs('Multiplier')),0))",
+                          "ScoreSource": "@{outputs('Label')}"
+                        }
+                      },
+                      "runAfter": {
+                        "Increment_scoreTotal_-_MCAS": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "AppendToArrayVariable"
+                    },
+                    "Increment_scoreTotal_-_MCAS": {
+                      "inputs": {
+                        "name": "scoreTotal",
+                        "value": "@if(outputs('ScorePerItem'), mul(mul(10, item()['ModuleBody']['AboveThreholdCount']),outputs('Multiplier')), if(greater(item()['ModuleBody']['AboveThreholdCount'],0),mul(10, outputs('Multiplier')),0))"
+                      },
+                      "type": "IncrementVariable"
+                    }
+                  },
+                  "case": "MCASModule"
+                },
+                "Case_-_MDEModule": {
+                  "actions": {
+                    "Compose_-_Host_Risk": {
+                      "inputs": "@if(equals(item()['ModuleBody']['HostsHighestRiskScore'], 'High'), 10,\r\nif(equals(item()['ModuleBody']['HostsHighestRiskScore'], 'Medium'), 5,\r\nif(equals(item()['ModuleBody']['HostsHighestRiskScore'], 'Low'), 3,\r\nif(equals(item()['ModuleBody']['HostsHighestRiskScore'], 'Informational'), 1, 0))))",
+                      "runAfter": {
+                        "Compose_-_User_Risk": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Compose"
+                    },
+                    "Compose_-_IP_Risk": {
+                      "inputs": "@if(equals(item()['ModuleBody']['IPsHighestRiskScore'], 'High'), 10,\r\nif(equals(item()['ModuleBody']['IPsHighestRiskScore'], 'Medium'), 5,\r\nif(equals(item()['ModuleBody']['IPsHighestRiskScore'], 'Low'), 3,\r\nif(equals(item()['ModuleBody']['IPsHighestRiskScore'], 'Informational'), 1, 0))))",
+                      "runAfter": {
+                        "Compose_-_Host_Risk": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "Compose"
+                    },
+                    "Compose_-_User_Risk": {
+                      "inputs": "@if(equals(item()['ModuleBody']['UsersHighestRiskScore'], 'High'), 10,\r\nif(equals(item()['ModuleBody']['UsersHighestRiskScore'], 'Medium'), 5,\r\nif(equals(item()['ModuleBody']['UsersHighestRiskScore'], 'Low'), 3,\r\nif(equals(item()['ModuleBody']['UsersHighestRiskScore'], 'Informational'), 1, 0))))",
+                      "type": "Compose"
+                    },
+                    "MDE_-_ScorePerItem": {
+                      "actions": {
+                        "Condition_-_Host_Risk": {
+                          "actions": {
+                            "Append_to_DetailedResults_-_Host_Risk": {
+                              "inputs": {
+                                "name": "DetailedResults",
+                                "value": {
+                                  "Score": "@mul(outputs('Compose_-_Host_Risk'), outputs('Multiplier'))",
+                                  "ScoreSource": "@{outputs('Label')} - Host entity Device Risk"
+                                }
+                              },
+                              "type": "AppendToArrayVariable"
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "not": {
+                                  "equals": [
+                                    "@outputs('Compose_-_Host_Risk')",
+                                    0
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "runAfter": {
+                            "Condition_-_IP_Risk": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If"
+                        },
+                        "Condition_-_IP_Risk": {
+                          "actions": {
+                            "Append_to_DetailedResults_-_IP_Risk": {
+                              "inputs": {
+                                "name": "DetailedResults",
+                                "value": {
+                                  "Score": "@mul(outputs('Compose_-_IP_Risk'), outputs('Multiplier'))",
+                                  "ScoreSource": "@{outputs('Label')} - IP entity Device Risk"
+                                }
+                              },
+                              "type": "AppendToArrayVariable"
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "not": {
+                                  "equals": [
+                                    "@outputs('Compose_-_IP_Risk')",
+                                    0
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "runAfter": {
+                            "Condition_-_User_Risk": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "If"
+                        },
+                        "Condition_-_User_Risk": {
+                          "actions": {
+                            "Append_to_DetailedResults_-_User_Risk": {
+                              "inputs": {
+                                "name": "DetailedResults",
+                                "value": {
+                                  "Score": "@mul(outputs('Compose_-_User_Risk'), outputs('Multiplier'))",
+                                  "ScoreSource": "@{outputs('Label')} - User entity Device Risk"
+                                }
+                              },
+                              "type": "AppendToArrayVariable"
+                            }
+                          },
+                          "else": {
+                            "actions": {}
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "not": {
+                                  "equals": [
+                                    "@outputs('Compose_-_User_Risk')",
+                                    0
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "type": "If"
+                        },
+                        "Increment_scoreTotal_-_MDE_Risk": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@mul(add(add(outputs('Compose_-_Host_Risk'),outputs('Compose_-_IP_Risk')),outputs('Compose_-_User_Risk')),outputs('Multiplier')) "
+                          },
+                          "runAfter": {
+                            "Condition_-_Host_Risk": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_DetailedResults_-_MDE_Highest_Risk": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": "@mul(outputs('Compose_-_MDE_Highest_Risk'), outputs('Multiplier'))",
+                                "ScoreSource": "@{outputs('Label')}"
+                              }
+                            },
+                            "runAfter": {
+                              "Increment_scoreTotal_-_MDE_Highest_Risk": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "AppendToArrayVariable"
+                          },
+                          "Compose_-_MDE_Highest_Risk": {
+                            "inputs": "@max(createArray(outputs('Compose_-_Host_Risk'),outputs('Compose_-_IP_Risk'),outputs('Compose_-_User_Risk')))",
+                            "type": "Compose"
+                          },
+                          "Increment_scoreTotal_-_MDE_Highest_Risk": {
+                            "inputs": {
+                              "name": "scoreTotal",
+                              "value": "@outputs('Compose_-_MDE_Highest_Risk')"
+                            },
+                            "runAfter": {
+                              "Compose_-_MDE_Highest_Risk": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "IncrementVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "equals": [
+                              "@outputs('ScorePerItem')",
+                              true
+                            ]
+                          }
+                        ]
+                      },
+                      "runAfter": {
+                        "Compose_-_IP_Risk": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "MDEModule"
+                },
+                "Case_-_RelatedAlerts": {
+                  "actions": {
+                    "If_-_RelatedAlerts_Found": {
+                      "actions": {
+                        "RelatedAlerts_-_ScorePerItem": {
+                          "actions": {
+                            "For_each_related_alert": {
+                              "actions": {
+                                "Switch": {
+                                  "cases": {
+                                    "Case_-_high-2": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_RA_high": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": "@mul(10, outputs('Multiplier'))",
+                                              "ScoreSource": "@{outputs('Label')} - @{item()?['DisplayName']}"
+                                            }
+                                          },
+                                          "runAfter": {
+                                            "Increment_scoreTotal_-_RA_high": [
+                                              "Succeeded"
+                                            ]
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        },
+                                        "Increment_scoreTotal_-_RA_high": {
+                                          "inputs": {
+                                            "name": "scoreTotal",
+                                            "value": "@mul(10, outputs('Multiplier'))"
+                                          },
+                                          "type": "IncrementVariable"
+                                        }
+                                      },
+                                      "case": "high"
+                                    },
+                                    "Case_-_informational": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_RA_info": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": "@mul(1, outputs('Multiplier'))",
+                                              "ScoreSource": "@{outputs('Label')} - @{item()?['DisplayName']}"
+                                            }
+                                          },
+                                          "runAfter": {
+                                            "Increment_scoreTotal_-_RA_info": [
+                                              "Succeeded"
+                                            ]
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        },
+                                        "Increment_scoreTotal_-_RA_info": {
+                                          "inputs": {
+                                            "name": "scoreTotal",
+                                            "value": "@mul(1, outputs('Multiplier'))"
+                                          },
+                                          "type": "IncrementVariable"
+                                        }
+                                      },
+                                      "case": "informational"
+                                    },
+                                    "Case_-_low-2": {
+                                      "actions": {
+                                        "Append_to_DetailedResults_-_RA_low": {
+                                          "inputs": {
+                                            "name": "DetailedResults",
+                                            "value": {
+                                              "Score": "@mul(3, outputs('Multiplier'))",
+                                              "ScoreSource": "@{outputs('Label')} - @{item()?['DisplayName']}"
+                                            }
+                                          },
+                                          "runAfter": {
+                                            "Increment_scoreTotal_-_RA_low": [
+                                              "Succeeded"
+                                            ]
+                                          },
+                                          "type": "AppendToArrayVariable"
+                                        },
+                                        "Increment_scoreTotal_-_RA_low": {
+                                          "inputs": {
+                                            "name": "scoreTotal",
+                                            "value": "@mul(3, outputs('Multiplier'))"
+                                          },
+                                          "type": "IncrementVariable"
+                                        }
+                                      },
+                                      "case": "low"
+                                    }
+                                  },
+                                  "default": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_RA_medium": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(5, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')} - @{item()?['DisplayName']}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_RA_medium": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_RA_medium": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(5, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    }
+                                  },
+                                  "expression": "@toLower(item()['AlertSeverity'])",
+                                  "type": "Switch"
+                                }
+                              },
+                              "foreach": "@item()['ModuleBody']['DetailedResults']",
+                              "type": "Foreach"
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Switch_-_HighestSeverity": {
+                                "cases": {
+                                  "Case_-_high-3": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_RA_high_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(10, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_RA_high_-_single": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_RA_high_-_single": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(10, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    },
+                                    "case": "high"
+                                  },
+                                  "Case_-_info": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_RA_info_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(1, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_RA_info_-_single": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_RA_info_-_single": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(1, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    },
+                                    "case": "informational"
+                                  },
+                                  "Case_-_low-3": {
+                                    "actions": {
+                                      "Append_to_DetailedResults_-_RA_low_-_single": {
+                                        "inputs": {
+                                          "name": "DetailedResults",
+                                          "value": {
+                                            "Score": "@mul(3, outputs('Multiplier'))",
+                                            "ScoreSource": "@{outputs('Label')}"
+                                          }
+                                        },
+                                        "runAfter": {
+                                          "Increment_scoreTotal_-_RA_low_-_single": [
+                                            "Succeeded"
+                                          ]
+                                        },
+                                        "type": "AppendToArrayVariable"
+                                      },
+                                      "Increment_scoreTotal_-_RA_low_-_single": {
+                                        "inputs": {
+                                          "name": "scoreTotal",
+                                          "value": "@mul(3, outputs('Multiplier'))"
+                                        },
+                                        "type": "IncrementVariable"
+                                      }
+                                    },
+                                    "case": "low"
+                                  }
+                                },
+                                "default": {
+                                  "actions": {
+                                    "Append_to_DetailedResults_-_RA_medium_-_single": {
+                                      "inputs": {
+                                        "name": "DetailedResults",
+                                        "value": {
+                                          "Score": "@mul(5, outputs('Multiplier'))",
+                                          "ScoreSource": "@{outputs('Label')}"
+                                        }
+                                      },
+                                      "runAfter": {
+                                        "Increment_scoreTotal_-_RA_medium_-_single": [
+                                          "Succeeded"
+                                        ]
+                                      },
+                                      "type": "AppendToArrayVariable"
+                                    },
+                                    "Increment_scoreTotal_-_RA_medium_-_single": {
+                                      "inputs": {
+                                        "name": "scoreTotal",
+                                        "value": "@mul(5, outputs('Multiplier'))"
+                                      },
+                                      "type": "IncrementVariable"
+                                    }
+                                  }
+                                },
+                                "expression": "@toLower(item()['ModuleBody']['HighestSeverityAlert'])",
+                                "type": "Switch"
+                              }
+                            }
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "equals": [
+                                  "@outputs('ScorePerItem')",
+                                  true
+                                ]
+                              }
+                            ]
+                          },
+                          "type": "If"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_DetailedResults_-_No_RA": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": 0,
+                                "ScoreSource": "@{outputs('Label')}"
+                              }
+                            },
+                            "type": "AppendToArrayVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@length(item()['ModuleBody']['DetailedResults'])",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    },
+                    "If_-_Tactics_Found": {
+                      "actions": {
+                        "Append_DetailedResults_-_Tactics_Found": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": "@mul(mul(10, item()['ModuleBody']?['AllTacticsCount']), outputs('Multiplier'))",
+                              "ScoreSource": "@{outputs('Label')} - @{item()['ModuleBody']?['AllTacticsCount']} related MITRE tactics found (@{join(item()['ModuleBody']?['AllTactics'], ', ')})"
+                            }
+                          },
+                          "runAfter": {
+                            "Increment_scoreTotal_-_Tactics_Found": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "AppendToArrayVariable"
+                        },
+                        "Increment_scoreTotal_-_Tactics_Found": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@mul(mul(10, item()['ModuleBody']?['AllTacticsCount']), outputs('Multiplier'))"
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "greater": [
+                              "@item()['ModuleBody']?['AllTacticsCount']",
+                              0
+                            ]
+                          }
+                        ]
+                      },
+                      "runAfter": {
+                        "If_-_RelatedAlerts_Found": [
+                          "Succeeded"
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "RelatedAlerts"
+                },
+                "Case_-_TIModule": {
+                  "actions": {
+                    "TI_ScorePerItem": {
+                      "actions": {
+                        "Append_to_array_DetailedResults_-_TI_PerItem": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": "@mul(mul(10, item()['ModuleBody']['TotalTIMatchCount']), outputs('Multiplier'))",
+                              "ScoreSource": "@outputs('Label')"
+                            }
+                          },
+                          "runAfter": {
+                            "Increment_scoreTotal_-_TI_PerItem": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "AppendToArrayVariable"
+                        },
+                        "Increment_scoreTotal_-_TI_PerItem": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@mul(mul(10, item()['ModuleBody']['TotalTIMatchCount']), outputs('Multiplier'))"
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_array_DetailedResults_-_TI": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": "@if(greater(item()['ModuleBody']['TotalTIMatchCount'],0), mul(10, outputs('Multiplier')), 0)",
+                                "ScoreSource": "@outputs('Label')"
+                              }
+                            },
+                            "runAfter": {
+                              "Increment_scoreTotal_-_TI": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "AppendToArrayVariable"
+                          },
+                          "Increment_scoreTotal_-_TI": {
+                            "inputs": {
+                              "name": "scoreTotal",
+                              "value": "@if(greater(item()['ModuleBody']['TotalTIMatchCount'],0), mul(10, outputs('Multiplier')), 0)"
+                            },
+                            "type": "IncrementVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "equals": [
+                              "@outputs('ScorePerItem')",
+                              true
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "TIModule"
+                },
+                "Case_-_UEBAModule": {
+                  "actions": {
+                    "UEBA_ScorePerItem": {
+                      "actions": {
+                        "UEBA_-_Results_Found": {
+                          "actions": {
+                            "Append_to_DetailedResults_-_AnomalyTactics": {
+                              "inputs": {
+                                "name": "DetailedResults",
+                                "value": {
+                                  "Score": "@mul(mul(item()?['ModuleBody']?['AnomalyTacticsCount'], 10), outputs('Multiplier'))",
+                                  "ScoreSource": "@{outputs('Label')} - Anomaly MITRE Tactics"
+                                }
+                              },
+                              "runAfter": {
+                                "Increment_scoreTotal_-_AnomalyTactics": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "AppendToArrayVariable"
+                            },
+                            "For_each_UEBA": {
+                              "actions": {
+                                "Append_to_DetailedResults_-_UEBA_Per_Item": {
+                                  "inputs": {
+                                    "name": "DetailedResults",
+                                    "value": {
+                                      "Score": "@mul(add(if(greater(item()['ThreatIntelMatchCount'],0), 10, 0), item()['InvestigationPriorityMax']), outputs('Multiplier'))",
+                                      "ScoreSource": "@{outputs('Label')} - @{items('For_each_UEBA')['UserPrincipalName']}"
+                                    }
+                                  },
+                                  "runAfter": {
+                                    "Increment_scoreTotal_-_UEBA_Per_Item": [
+                                      "Succeeded"
+                                    ]
+                                  },
+                                  "type": "AppendToArrayVariable"
+                                },
+                                "Increment_scoreTotal_-_UEBA_Per_Item": {
+                                  "inputs": {
+                                    "name": "scoreTotal",
+                                    "value": "@mul(add(if(greater(item()['ThreatIntelMatchCount'],0), 10, 0), item()['InvestigationPriorityMax']), outputs('Multiplier'))"
+                                  },
+                                  "type": "IncrementVariable"
+                                }
+                              },
+                              "foreach": "@item()['ModuleBody']['DetailedResults']",
+                              "type": "Foreach"
+                            },
+                            "Increment_scoreTotal_-_AnomalyTactics": {
+                              "inputs": {
+                                "name": "scoreTotal",
+                                "value": "@mul(mul(item()?['ModuleBody']?['AnomalyTacticsCount'], 10), outputs('Multiplier'))"
+                              },
+                              "runAfter": {
+                                "For_each_UEBA": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "IncrementVariable"
+                            }
+                          },
+                          "else": {
+                            "actions": {
+                              "Append_to_DetailedResults_-_UEBA_Nothing_Found": {
+                                "inputs": {
+                                  "name": "DetailedResults",
+                                  "value": {
+                                    "Score": 0,
+                                    "ScoreSource": "@{outputs('Label')} - No related UEBA results"
+                                  }
+                                },
+                                "type": "AppendToArrayVariable"
+                              }
+                            }
+                          },
+                          "expression": {
+                            "and": [
+                              {
+                                "greater": [
+                                  "@length(items('For_each')['ModuleBody']['DetailedResults'])",
+                                  0
+                                ]
+                              }
+                            ]
+                          },
+                          "type": "If"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_DetailedResults_-_UEBA": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": "@add(mul(mul(item()?['ModuleBody']?['AnomalyTacticsCount'], 10), outputs('Multiplier')),mul(add(if(greater(item()?['ModuleBody']?['ThreatIntelMatchCount'],0), 10, 0), item()['ModuleBody']['AllEntityInvestigationPriorityMax']), outputs('Multiplier')))",
+                                "ScoreSource": "@{outputs('Label')}"
+                              }
+                            },
+                            "runAfter": {
+                              "Increment_scoreTotal_-_UEBA": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "AppendToArrayVariable"
+                          },
+                          "Increment_scoreTotal_-_UEBA": {
+                            "inputs": {
+                              "name": "scoreTotal",
+                              "value": "@add(mul(mul(item()?['ModuleBody']?['AnomalyTacticsCount'], 10), outputs('Multiplier')),mul(add(if(greater(item()?['ModuleBody']?['ThreatIntelMatchCount'],0), 10, 0), item()['ModuleBody']['AllEntityInvestigationPriorityMax']), outputs('Multiplier')))"
+                            },
+                            "type": "IncrementVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "equals": [
+                              "@outputs('ScorePerItem')",
+                              true
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "UEBAModule"
+                },
+                "Case_-_Vulnerability": {
+                  "actions": {
+                    "If_-_Vulnerabilities_Found": {
+                      "actions": {
+                        "Vulnerabilities_-_ScorePerItem": {
+                          "actions": {
+                            "Append_to_DetailedResults_-_Vulnerability": {
+                              "inputs": {
+                                "name": "DetailedResults",
+                                "value": {
+                                  "Score": "@outputs('Compose_Total_Vuln_Score')",
+                                  "ScoreSource": "@{outputs('Label')} - Vulnerability Score"
+                                }
+                              },
+                              "runAfter": {
+                                "Compose_Total_Vuln_Score": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "AppendToArrayVariable"
+                            },
+                            "Compose_Critical_Score": {
+                              "inputs": "@mul(int(coalesce(item()?['ModuleBody']?['Critical'], 0)), 50)",
+                              "type": "Compose"
+                            },
+                            "Compose_High_Score": {
+                              "inputs": "@mul(int(coalesce(item()?['ModuleBody']?['High'], 0)), 30)",
+                              "runAfter": {
+                                "Compose_Critical_Score": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "Compose"
+                            },
+                            "Compose_Info_Score": {
+                              "inputs": "@mul(int(coalesce(item()?['ModuleBody']?['Info'], 0)), 5)",
+                              "runAfter": {
+                                "Compose_Low_Score": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "Compose"
+                            },
+                            "Compose_Low_Score": {
+                              "inputs": "@mul(int(coalesce(item()?['ModuleBody']?['Low'], 0)), 10)",
+                              "runAfter": {
+                                "Compose_Medium_Score": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "Compose"
+                            },
+                            "Compose_Medium_Score": {
+                              "inputs": "@mul(int(coalesce(item()?['ModuleBody']?['Medium'], 0)), 20)",
+                              "runAfter": {
+                                "Compose_High_Score": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "Compose"
+                            },
+                            "Compose_Total_Vuln_Score": {
+                              "inputs": "@add(add(add(add(outputs('Compose_Critical_Score'), outputs('Compose_High_Score')), outputs('Compose_Medium_Score')), outputs('Compose_Low_Score')), outputs('Compose_Info_Score'))",
+                              "runAfter": {
+                                "Compose_Info_Score": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "Compose"
+                            },
+                            "Increment_scoreTotal_-_Vulnerability": {
+                              "inputs": {
+                                "name": "scoreTotal",
+                                "value": "@outputs('Compose_Total_Vuln_Score')"
+                              },
+                              "runAfter": {
+                                "Append_to_DetailedResults_-_Vulnerability": [
+                                  "Succeeded"
+                                ]
+                              },
+                              "type": "IncrementVariable"
+                            }
+                          },
+                          "type": "Scope"
+                        }
+                      },
+                      "else": {
+                        "actions": {}
+                      },
+                      "expression": {
+                        "greater": [
+                          "@item()['ModuleBody']['VulnerabilitiesCount']",
+                          0
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "VulnerabilityModule"
+                },
+                "Case_-_WatchlistModule": {
+                  "actions": {
+                    "Watchlist_-_ScorePerItem": {
+                      "actions": {
+                        "Append_to_array_DetailedResults_-_WatchlistPer_Item": {
+                          "inputs": {
+                            "name": "DetailedResults",
+                            "value": {
+                              "Score": "@mul(mul(10, item()['ModuleBody']['EntitiesOnWatchlistCount']), outputs('Multiplier'))",
+                              "ScoreSource": "@outputs('Label')"
+                            }
+                          },
+                          "runAfter": {
+                            "Increment_scoreTotal_-_Watchlist_PerItem": [
+                              "Succeeded"
+                            ]
+                          },
+                          "type": "AppendToArrayVariable"
+                        },
+                        "Increment_scoreTotal_-_Watchlist_PerItem": {
+                          "inputs": {
+                            "name": "scoreTotal",
+                            "value": "@mul(mul(10, item()['ModuleBody']['EntitiesOnWatchlistCount']), outputs('Multiplier'))"
+                          },
+                          "type": "IncrementVariable"
+                        }
+                      },
+                      "else": {
+                        "actions": {
+                          "Append_to_array_DetailedResults_-_Watchlist": {
+                            "inputs": {
+                              "name": "DetailedResults",
+                              "value": {
+                                "Score": "@if(greater(item()['ModuleBody']['EntitiesOnWatchlistCount'],0), mul(10, outputs('Multiplier')), 0)",
+                                "ScoreSource": "@outputs('Label')"
+                              }
+                            },
+                            "runAfter": {
+                              "Increment_scoreTotal_-_Watchlist": [
+                                "Succeeded"
+                              ]
+                            },
+                            "type": "AppendToArrayVariable"
+                          },
+                          "Increment_scoreTotal_-_Watchlist": {
+                            "inputs": {
+                              "name": "scoreTotal",
+                              "value": "@if(greater(item()['ModuleBody']['EntitiesOnWatchlistCount'],0), mul(10, outputs('Multiplier')), 0)"
+                            },
+                            "type": "IncrementVariable"
+                          }
+                        }
+                      },
+                      "expression": {
+                        "and": [
+                          {
+                            "equals": [
+                              "@outputs('ScorePerItem')",
+                              true
+                            ]
+                          }
+                        ]
+                      },
+                      "type": "If"
+                    }
+                  },
+                  "case": "WatchlistModule"
+                }
+              },
+              "default": {
+                "actions": {
+                  "Set_variable_invalidModule": {
+                    "inputs": {
+                      "name": "invalidModule",
+                      "value": true
+                    },
+                    "type": "SetVariable"
+                  }
+                }
+              },
+              "expression": "@coalesce(item()?['ModuleBody']?['ModuleName'], 'InvalidModuleName')",
+              "runAfter": {
+                "Label": [
+                  "Succeeded"
+                ],
+                "Multiplier": [
+                  "Succeeded"
+                ],
+                "ScorePerItem": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Switch"
+            }
+          },
+          "foreach": "@triggerBody()?['ScoringData']",
+          "runAfter": {
+            "Initialize_variable_-_DetailedResults": [
+              "Succeeded"
+            ]
+          },
+          "type": "Foreach"
+        },
+        "Initialize_variable_-_DetailedResults": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "DetailedResults",
+                "type": "array",
+                "value": []
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_-_invalidModule": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_-_invalidModule": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "invalidModule",
+                "type": "boolean",
+                "value": false
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_variable_-_scoreTotal": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_variable_-_scoreTotal": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "scoreTotal",
+                "type": "float",
+                "value": 0
+              }
+            ]
+          },
+          "runAfter": {
+            "Parse_JSON": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Parse_JSON": {
+          "inputs": {
+            "content": "@triggerBody()?['BaseModuleBody']",
+            "schema": {
+              "properties": {
+                "Accounts": {
+                  "description": "Array of User Accounts",
+                  "items": {
+                    "properties": {
+                      "AssignedRoles": {
+                        "description": "Array of assigned roles in Accounts array",
+                        "items": {
+                          "properties": {
+                            "Role": {
+                              "description": "Array property in AssignedRoles array"
+                            }
+                          },
+                          "required": [],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Accounts array",
+                        "properties": {
+                          "accountName": {
+                            "description": "accountName from RawEntity object in Accounts array"
+                          },
+                          "displayName": {
+                            "description": "dislayName from RawEntity object in Accounts array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Accounts array"
+                          },
+                          "isDomainJoined": {
+                            "description": "isDomainJoined from RawEntity object in Accounts array"
+                          },
+                          "sid": {
+                            "description": "sid from RawEntity object in Accounts array"
+                          },
+                          "upnSuffix": {
+                            "description": "upnSuffix from RawEntity object in Accounts array"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "accountEnabled": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "city": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "country": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "department": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "id": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "jobTitle": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "mail": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "manager": {
+                        "description": "Array property in Accounts array",
+                        "properties": {
+                          "@@odata.type": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "id": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "mail": {
+                            "description": "Array property in Accounts array manager object"
+                          },
+                          "userPrincipalName": {
+                            "description": "Array property in Accounts array manager object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "officeLocation": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesDistinguishedName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesDomainName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSamAccountName": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSecurityIdentifier": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "onPremisesSyncEnabled": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "state": {
+                        "description": "Array property in Accounts array"
+                      },
+                      "userPrincipalName": {
+                        "description": "Array property in Accounts array"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "AccountsCount": {
+                  "description": "Count of accounts processed by module",
+                  "type": "integer"
+                },
+                "Domains": {
+                  "description": "Array of Domains",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Domains array",
+                        "properties": {
+                          "domainName": {
+                            "description": "domainName from RawEntity object in Domains array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Domains array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "DomainsCount": {
+                  "description": "Count of Domains processed by module",
+                  "type": "integer"
+                },
+                "EntitiesCount": {
+                  "description": "Count of all entities processed by enrichment module",
+                  "type": "integer"
+                },
+                "FileHashes": {
+                  "description": "Array of FileHashes",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in FileHashes array",
+                        "properties": {
+                          "algorithm": {
+                            "description": "algorithm from RawEntity object in FileHashes array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in FileHashes array"
+                          },
+                          "hashValue": {
+                            "description": "hashValue from RawEntity object in FileHashes array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "FileHashesCount": {
+                  "description": "Count of File Hashes processed by module",
+                  "type": "integer"
+                },
+                "Files": {
+                  "description": "Array of Files",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Files array",
+                        "properties": {
+                          "directory": {
+                            "description": "directory from RawEntity object in Files array"
+                          },
+                          "fileName": {
+                            "description": "fileName from RawEntity object in Files array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Files array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "FilesCount": {
+                  "description": "Count of Files processed by module",
+                  "type": "integer"
+                },
+                "Hosts": {
+                  "description": "Array of Hosts",
+                  "items": {
+                    "properties": {
+                      "DnsDomain": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "FQDN": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "Hostname": {
+                        "description": "Array property in Hosts array"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in Hosts array",
+                        "properties": {
+                          "dnsDomain": {
+                            "description": "dnsDomain from RawEntity object in Hosts array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in Hosts array"
+                          },
+                          "hostName": {
+                            "description": "hostName from RawEntity object in Hosts array"
+                          },
+                          "netBiosName": {
+                            "description": "netBiosName from RawEntity object in Hosts array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "HostsCount": {
+                  "description": "Count of Hosts processed by module",
+                  "type": "integer"
+                },
+                "IPs": {
+                  "description": "Array of IP Addresses",
+                  "items": {
+                    "properties": {
+                      "Address": {
+                        "description": "Array property in IPs array"
+                      },
+                      "GeoData": {
+                        "description": "Array object in IPs array",
+                        "properties": {
+                          "asn": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "carrier": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "city": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "cityCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "continent": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "country": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "countryCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "ipAddr": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "ipRoutingType": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "latitude": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "longitude": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "organization": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "organizationType": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "region": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "state": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "stateCf": {
+                            "description": "Array property in IPs array GeoData object"
+                          },
+                          "stateCode": {
+                            "description": "Array property in IPs array GeoData object"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in IPs array",
+                        "properties": {
+                          "address": {
+                            "description": "address from RawEntity object in IPs array"
+                          },
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in IPs array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "IPsCount": {
+                  "description": "Count of IPs processed by module",
+                  "type": "integer"
+                },
+                "IncidentARMId": {
+                  "description": "The ARM Id of the Azure Sentinel Incident",
+                  "type": "string"
+                },
+                "URLs": {
+                  "description": "Array of URLs",
+                  "items": {
+                    "properties": {
+                      "RawEntity": {
+                        "description": "Object containing Raw unenriched entity data in URLs array",
+                        "properties": {
+                          "friendlyName": {
+                            "description": "friendlyName from RawEntity object in URLs array"
+                          },
+                          "url": {
+                            "description": "url from RawEntity object in URLs array"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "URLsCount": {
+                  "description": "Count of URLs processed by module",
+                  "type": "integer"
+                },
+                "WorkspaceId": "[REDACTED]"
+              },
+              "type": "object"
+            }
+          },
+          "runAfter": {},
+          "type": "ParseJson"
+        },
+        "Response_-_UnknownError": {
+          "inputs": {
+            "body": {
+              "Error": "@{parameters('PlaybookInternalName')} failed to execute. An unhandled exception occurred calculating the risk score",
+              "PlaybookName": "@{workflow()?['name']}",
+              "PlaybookResourceId": "@{workflow()?['id']}",
+              "PlaybookRunId": "@{workflow()?['run']?['name']}",
+              "PlaybookVersion": "@parameters('PlaybookVersion')"
+            },
+            "statusCode": 400
+          },
+          "kind": "Http",
+          "runAfter": {
+            "For_each": [
+              "Failed"
+            ]
+          },
+          "type": "Response"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "PlaybookInternalName": {
+          "defaultValue": "ScoringModule",
+          "type": "String"
+        },
+        "PlaybookVersion": {
+          "defaultValue": "0.1.0",
+          "type": "String"
+        },
+        "ProjectName": {
+          "defaultValue": "STAT",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "calculatescore": {
+          "inputs": {
+            "schema": {
+              "properties": {
+                "AddIncidentComments": {
+                  "title": "Add comments to the incident",
+                  "type": "boolean"
+                },
+                "BaseModuleBody": {
+                  "description": "Click here and select the Body object from the Base-Module output in the Dynamic content menu",
+                  "title": "Base Module Body",
+                  "type": "array"
+                },
+                "ScoringData": {
+                  "items": {
+                    "properties": {
+                      "ModuleBody": {},
+                      "ScoreLabel": {},
+                      "ScoreMultiplier": {},
+                      "ScorePerItem": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [],
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "kind": "Http",
+          "type": "Request"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "type": "Object",
+        "value": {
+          "azuresentinel": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/azuresentinel-Calculate-RiskScore",
+            "connectionName": "azuresentinel-Calculate-RiskScore",
+            "connectionProperties": {
+              "authentication": {
+                "type": "ManagedServiceIdentity"
+              }
+            },
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuresentinel"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584355597724870002"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

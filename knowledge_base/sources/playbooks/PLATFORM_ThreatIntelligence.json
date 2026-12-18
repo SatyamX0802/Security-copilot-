@@ -1,0 +1,131 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/ThreatIntelligence",
+  "location": "northcentralus",
+  "name": "ThreatIntelligence",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-06-24T11:24:09.3650254Z",
+    "createdTime": "2026-06-24T11:24:09.3745275Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {},
+      "contentVersion": "1.0.0.0",
+      "outputs": {},
+      "parameters": {},
+      "triggers": {}
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.162.126.4"
+          },
+          {
+            "address": "52.162.242.161"
+          },
+          {
+            "address": "52.162.107.160/28"
+          },
+          {
+            "address": "52.162.111.192/27"
+          },
+          {
+            "address": "20.51.4.192/27"
+          },
+          {
+            "address": "20.51.4.224/28"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "20.98.61.245"
+          },
+          {
+            "address": "172.183.50.180"
+          },
+          {
+            "address": "172.183.52.146"
+          },
+          {
+            "address": "172.183.51.138"
+          },
+          {
+            "address": "172.183.48.31"
+          },
+          {
+            "address": "172.183.48.9"
+          },
+          {
+            "address": "172.183.48.234"
+          },
+          {
+            "address": "40.116.65.34"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "52.162.177.30"
+          },
+          {
+            "address": "23.101.167.207"
+          },
+          {
+            "address": "20.80.33.190"
+          },
+          {
+            "address": "20.88.47.77"
+          },
+          {
+            "address": "172.183.51.180"
+          },
+          {
+            "address": "40.116.65.125"
+          },
+          {
+            "address": "20.88.51.31"
+          },
+          {
+            "address": "40.116.66.226"
+          },
+          {
+            "address": "40.116.64.218"
+          },
+          {
+            "address": "20.88.55.77"
+          },
+          {
+            "address": "172.183.49.208"
+          },
+          {
+            "address": "20.102.251.70"
+          },
+          {
+            "address": "20.102.255.252"
+          },
+          {
+            "address": "20.88.49.23"
+          },
+          {
+            "address": "172.183.50.30"
+          },
+          {
+            "address": "20.88.49.21"
+          },
+          {
+            "address": "20.102.255.209"
+          },
+          {
+            "address": "172.183.48.255"
+          }
+        ]
+      }
+    },
+    "parameters": {},
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584193066361376822"
+  },
+  "type": "Microsoft.Logic/workflows"
+}

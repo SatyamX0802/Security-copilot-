@@ -1,0 +1,430 @@
+{
+  "id": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Logic/workflows/Infoblox-Config-Insights",
+  "identity": {
+    "principalId": "[REDACTED_GUID]",
+    "tenantId": "[REDACTED]",
+    "type": "SystemAssigned"
+  },
+  "location": "centralindia",
+  "name": "Infoblox-Config-Insights",
+  "properties": {
+    "accessEndpoint": "[REDACTED_URL]",
+    "changedTime": "2026-05-25T09:59:50.4854776Z",
+    "createdTime": "2026-05-25T09:59:23.3738422Z",
+    "definition": {
+      "$schema": "[REDACTED_URL]",
+      "actions": {
+        "Check_if_Status_code_200_or_not": {
+          "actions": {
+            "Fetch_Existing_Data": {
+              "inputs": {
+                "body": "let dummyschema = datatable(TimeGenerated:datetime, policyAnalyticsId_g:string, insightType_s:string, type_s:string)[];\nunion isfuzzy=true dummyschema,\n@{variables('config_insights_table_name')}\n| where TimeGenerated>ago(365d)\n| project policyAnalyticsId_g",
+                "host": {
+                  "connection": {
+                    "name": "@parameters('$connections')['azuremonitorlogs-1']['connectionId']"
+                  }
+                },
+                "method": "post",
+                "path": "/queryData",
+                "queries": {
+                  "resourcegroups": "PLATFORM",
+                  "resourcename": "PLATFORM-LAB",
+                  "resourcetype": "Log Analytics Workspace",
+                  "subscriptions": "[REDACTED_GUID]",
+                  "timerange": "Last 24 hours"
+                }
+              },
+              "runAfter": {
+                "Parse_Config_Insight_List_ID": [
+                  "Succeeded"
+                ]
+              },
+              "type": "ApiConnection"
+            },
+            "For_Each_to_Append_Existing_Ids": {
+              "actions": {
+                "Append_to_Existing_Ids": {
+                  "inputs": {
+                    "name": "existing_ids",
+                    "value": "@items('For_Each_to_Append_Existing_Ids')?['policyAnalyticsId_g']"
+                  },
+                  "type": "AppendToArrayVariable"
+                }
+              },
+              "foreach": "@body('Fetch_Existing_Data')?['value']",
+              "runAfter": {
+                "Fetch_Existing_Data": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach"
+            },
+            "For_Each_to_ingest_data_to_Sentinel": {
+              "actions": {
+                "Check_whether_Config_Insight_ID_already_in_Sentinel": {
+                  "actions": {},
+                  "else": {
+                    "actions": {
+                      "Send_Data": {
+                        "inputs": {
+                          "body": "@{items('For_Each_to_ingest_data_to_Sentinel')}",
+                          "headers": {
+                            "Log-Type": "@variables('config_insights_table_name')"
+                          },
+                          "host": {
+                            "connection": {
+                              "name": "@parameters('$connections')['azureloganalyticsdatacollector-1']['connectionId']"
+                            }
+                          },
+                          "method": "post",
+                          "path": "/api/logs"
+                        },
+                        "type": "ApiConnection"
+                      }
+                    }
+                  },
+                  "expression": {
+                    "and": [
+                      {
+                        "equals": [
+                          "@contains(variables('existing_ids'), items('For_each_to_ingest_data_to_Sentinel')['policyAnalyticsId'])",
+                          true
+                        ]
+                      }
+                    ]
+                  },
+                  "type": "If"
+                }
+              },
+              "foreach": "@body('Parse_Config_Insight_List_ID')?['policyAnalyticsList']",
+              "runAfter": {
+                "For_Each_to_Append_Existing_Ids": [
+                  "Succeeded"
+                ]
+              },
+              "type": "Foreach"
+            },
+            "Parse_Config_Insight_List_ID": {
+              "inputs": {
+                "content": "@body('HTTP')",
+                "schema": {
+                  "properties": {
+                    "policyAnalyticsList": {
+                      "items": {
+                        "properties": {
+                          "insightType": {
+                            "type": "string"
+                          },
+                          "policyAnalyticsId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "policyAnalyticsId",
+                          "insightType"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "ParseJson"
+            }
+          },
+          "else": {
+            "actions": {
+              "Terminate": {
+                "inputs": {
+                  "runError": {
+                    "code": "@{outputs('HTTP')['statusCode']}",
+                    "message": "API request call failed. Kindly Run again after checking credentials. Error: @{body('HTTP')}"
+                  },
+                  "runStatus": "Failed"
+                },
+                "type": "Terminate"
+              }
+            }
+          },
+          "expression": {
+            "and": [
+              {
+                "equals": [
+                  "@outputs('HTTP')['statusCode']",
+                  200
+                ]
+              }
+            ]
+          },
+          "runAfter": {
+            "HTTP": [
+              "Succeeded"
+            ]
+          },
+          "type": "If"
+        },
+        "HTTP": {
+          "inputs": {
+            "headers": {
+              "Authorization": "[REDACTED]"
+            },
+            "method": "GET",
+            "uri": "@variables('config_insight_list_url')"
+          },
+          "runAfter": {
+            "Initialize_Config_Insights_Table_Name": [
+              "Succeeded"
+            ]
+          },
+          "type": "Http"
+        },
+        "Initialize_Config_Ids": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "config_ids",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Config_Insights_List_URL": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Config_Insights_List_URL": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "config_insight_list_url",
+                "type": "string",
+                "value": "@{parameters('InfobloxBaseUrl')}/api/v1/config-insights/analytics"
+              }
+            ]
+          },
+          "runAfter": {},
+          "type": "InitializeVariable"
+        },
+        "Initialize_Config_Insights_Table_Name": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "config_insights_table_name",
+                "type": "string",
+                "value": "Infoblox_Config_Insights_CL"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Data_To_Send": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Data_To_Send": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "data_to_send",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Existing_Ids": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        },
+        "Initialize_Existing_Ids": {
+          "inputs": {
+            "variables": [
+              {
+                "name": "existing_ids",
+                "type": "array"
+              }
+            ]
+          },
+          "runAfter": {
+            "Initialize_Config_Ids": [
+              "Succeeded"
+            ]
+          },
+          "type": "InitializeVariable"
+        }
+      },
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "InfobloxAPIKey": "[REDACTED]",
+        "InfobloxBaseUrl": {
+          "defaultValue": "[REDACTED_URL]",
+          "type": "String"
+        }
+      },
+      "triggers": {
+        "Recurrence": {
+          "evaluatedRecurrence": {
+            "frequency": "Day",
+            "interval": 1
+          },
+          "recurrence": {
+            "frequency": "Day",
+            "interval": 1
+          },
+          "type": "Recurrence"
+        }
+      }
+    },
+    "endpointsConfiguration": {
+      "connector": {
+        "outgoingIpAddresses": [
+          {
+            "address": "52.172.212.129"
+          },
+          {
+            "address": "52.172.211.12"
+          },
+          {
+            "address": "20.43.123.0/27"
+          },
+          {
+            "address": "104.211.81.192/28"
+          },
+          {
+            "address": "20.192.168.64/27"
+          },
+          {
+            "address": "20.192.168.96/28"
+          },
+          {
+            "address": "20.204.204.5"
+          },
+          {
+            "address": "20.204.203.193"
+          }
+        ]
+      },
+      "workflow": {
+        "accessEndpointIpAddresses": [
+          {
+            "address": "4.186.8.164"
+          },
+          {
+            "address": "20.235.200.244"
+          },
+          {
+            "address": "20.235.200.100"
+          },
+          {
+            "address": "20.235.200.92"
+          },
+          {
+            "address": "4.188.187.112"
+          },
+          {
+            "address": "4.188.187.170"
+          },
+          {
+            "address": "4.188.187.173"
+          },
+          {
+            "address": "4.188.188.52"
+          }
+        ],
+        "outgoingIpAddresses": [
+          {
+            "address": "20.204.202.72"
+          },
+          {
+            "address": "20.204.212.8"
+          },
+          {
+            "address": "4.186.8.62"
+          },
+          {
+            "address": "4.186.8.18"
+          },
+          {
+            "address": "20.235.200.242"
+          },
+          {
+            "address": "20.235.200.237"
+          },
+          {
+            "address": "20.235.200.79"
+          },
+          {
+            "address": "20.235.200.44"
+          },
+          {
+            "address": "20.235.200.70"
+          },
+          {
+            "address": "20.235.200.32"
+          },
+          {
+            "address": "4.188.187.109"
+          },
+          {
+            "address": "4.188.187.86"
+          },
+          {
+            "address": "4.188.187.140"
+          },
+          {
+            "address": "4.188.185.15"
+          },
+          {
+            "address": "4.188.187.145"
+          },
+          {
+            "address": "4.188.187.107"
+          },
+          {
+            "address": "4.188.187.184"
+          },
+          {
+            "address": "4.188.187.64"
+          }
+        ]
+      }
+    },
+    "parameters": {
+      "$connections": {
+        "value": {
+          "azureloganalyticsdatacollector-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/Azureloganalyticsdatacollector-Infoblox-TIDE-Lookup",
+            "connectionName": "Azureloganalyticsdatacollector-Infoblox-TIDE-Lookup",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azureloganalyticsdatacollector"
+          },
+          "azuremonitorlogs-1": {
+            "connectionId": "/subscriptions/[REDACTED_GUID]/resourceGroups/PLATFORM/providers/Microsoft.Web/connections/Azuremonitorlogs-Infoblox-TIDE-Lookup",
+            "connectionName": "Azuremonitorlogs-Infoblox-TIDE-Lookup",
+            "connectionProperties": {},
+            "id": "/subscriptions/[REDACTED_GUID]/providers/Microsoft.Web/locations/centralindia/managedApis/azuremonitorlogs"
+          }
+        }
+      }
+    },
+    "provisioningState": "Succeeded",
+    "state": "Enabled",
+    "version": "08584219036950011643"
+  },
+  "tags": {
+    "hidden-SentinelTemplateName": "Infoblox-Config-Insights",
+    "hidden-SentinelTemplateVersion": "1.0",
+    "hidden-SentinelWorkspaceId": "[REDACTED]"
+  },
+  "type": "Microsoft.Logic/workflows"
+}
